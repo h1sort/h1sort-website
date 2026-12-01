@@ -997,7 +997,7 @@ function adminSessionMessage(username: string, expiresText: string, nonce: strin
   return `polls-admin-session\u0000v1\u0000${username}\u0000${expiresText}\u0000${nonce}`;
 }
 
-async function hashLoginIdentifier(env: Env, identifier: string): Promise<string> {
+export async function hashLoginIdentifier(env: Env, identifier: string): Promise<string> {
   const digest = await hmac(env.POLLS_SESSION_SECRET, `polls-login-identifier\u0000v1\u0000${identifier}`);
   return encodeBase64Url(digest);
 }

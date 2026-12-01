@@ -19,15 +19,17 @@
 //   POST   /api/tank/admin/events/:id/projects {name, team?, summary?}  -> { event }
 //   PATCH  /api/tank/admin/projects/:id {name?, team?, summary?, move?} -> { event }
 //   DELETE /api/tank/admin/projects/:id                                -> { event }
-//   POST   /api/tank/admin/events/:id/judges {name}                    -> { event }
-//   PATCH  /api/tank/admin/judges/:id {name?, rotateToken?: true}       -> { event }
+//   POST   /api/tank/admin/events/:id/judges {name} | {count}          -> { event }  (count: N x "Jurado k")
+//   PATCH  /api/tank/admin/judges/:id {name?, rotateToken?: true}       -> { event }  (rotate = new link + phrase)
 //   DELETE /api/tank/admin/judges/:id                                  -> { event }
 //   GET    /api/tank/admin/events/:id/leaderboard       -> TankLeaderboard
 //   Every admin mutation returns the full, fresh TankEventDetail so the UI can
 //   simply re-render. `move` is 'up' | 'down' (swap with the neighbour).
 //
 // Judge (identity = HttpOnly cookie set by visiting the personal link
-// /tank/<token>, which then redirects to /ai-tank/):
+// /tank/<token>, which then redirects to /ai-tank/, or by typing the
+// judge's three-word passphrase):
+//   POST /api/tank/judge/login {passphrase}            -> { ok: true }  (401 wrong phrase, 429 too many tries)
 //   GET  /api/tank/judge/me                            -> TankJudgeSession   (401 when no judge)
 //   GET  /api/tank/judge/projects/:id                  -> { project, scorecard: TankScorecard }
 //   PUT  /api/tank/judge/projects/:id/scores {scores: {[questionId]: levelIndex}, notes?}
@@ -79,6 +81,8 @@ export interface TankJudge {
   token: string;
   /** Absolute personal link, e.g. https://h1sort.com/tank/<token> */
   link: string;
+  /** Three-word sign-in phrase, e.g. coral-faro-nube. Null for judges created before phrases existed. */
+  passphrase: string | null;
   createdAt: string;
   lastSeenAt: string | null;
   /** Number of projects this judge has submitted. */
@@ -126,6 +130,8 @@ export interface TankRankingRow {
   /** categoryId -> average 0-100 across submitted judges, null if none. */
   categoryScores: Record<string, number | null>;
   avgPoints: number | null;
+  /** Sum of points over submitted scorecards; null if none. */
+  totalPoints: number | null;
   maxPoints: number;
   judgesSubmitted: number;
   judgesStarted: number;
@@ -137,6 +143,8 @@ export interface TankLeaderboard {
   event: { id: string; title: string; status: TankStatus };
   categories: Array<{ id: string; name: string; weight: number; weightPct: number }>;
   judgesTotal: number;
+  /** Judges who submitted at least one scorecard (no-shows excluded). */
+  judgesVoting: number;
   ranking: TankRankingRow[];
 }
 

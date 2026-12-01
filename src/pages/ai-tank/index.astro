@@ -63,7 +63,14 @@ const finH = FIN.length;
         <div class="px-panel panel-pad">
           <p class="px-label">ACCESO</p>
           <h2 class="px-title h2" id="noAccessTitle">Sin acceso</h2>
-          <p id="noAccessText">Necesitas tu enlace personal de juez. Pídelo al organizador.</p>
+          <p id="noAccessText">Escanea el QR de tu tarjeta o escribe tu frase de acceso.</p>
+          <form class="login" id="loginForm" novalidate>
+            <label class="px-label" for="phraseInput">FRASE DE ACCESO</label>
+            <input class="px-input login__input" id="phraseInput" name="passphrase" type="text" placeholder="coral faro nube"
+              autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" required />
+            <button class="px-btn" id="loginBtn" type="submit">ENTRAR</button>
+            <p class="notice notice--error" id="loginError" role="alert" hidden></p>
+          </form>
         </div>
       </section>
 
@@ -92,6 +99,7 @@ const finH = FIN.length;
           </div>
         </header>
         <p class="notice notice--closed" id="closedBanner" hidden>Sesión cerrada. ¡Gracias, tiburón!</p>
+        <p class="golden px-panel"><span class="px-label">REGLA DE ORO</span> No buscamos únicamente ideas innovadoras; buscamos iniciativas que resuelvan necesidades reales, generen beneficios medibles y aprovechen estratégicamente la Inteligencia Artificial para transformar Santander.</p>
         <ul class="cards" id="cards"></ul>
         <p class="px-dim empty" id="noProjects" hidden>Aún no hay proyectos en esta sesión.</p>
       </section>
@@ -218,6 +226,12 @@ const finH = FIN.length;
   .judge .q { padding: 16px 14px 12px; background: var(--tank-panel); box-shadow: inset 0 0 0 var(--px) var(--tank-line); display: flex; flex-direction: column; gap: 12px; }
   .judge .q--answered { box-shadow: inset 0 0 0 var(--px) var(--tank-mint); }
   .judge .q__prompt { font-size: 26px; line-height: 1.1; }
+  .judge .q__detail { margin: -4px 0 0; font-size: 20px; line-height: 1.2; opacity: 0.8; }
+  .judge .golden { margin: 0; padding: 12px 14px; font-size: 19px; line-height: 1.25; }
+  .judge .golden .px-label { display: block; margin-bottom: 4px; }
+  .judge .login { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+  .judge .login .px-btn { align-self: flex-start; }
+  .judge .login__input { font-size: 24px; }
   .judge .q__readout { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 30px; flex-wrap: wrap; }
   .judge .q__pts { font-family: var(--tank-font-pixel); font-size: 18px; color: var(--tank-gold); text-shadow: 3px 3px 0 var(--tank-ink); }
   .judge .q__pts small { font-size: 10px; color: var(--tank-text-dim); text-shadow: none; }
@@ -346,6 +360,13 @@ const finH = FIN.length;
 
   const pts = (n: number) => `${n} pts`;
 
+  /** Rubric prompts read "Element: description"; show the element as the title. */
+  function splitPrompt(prompt: string): { title: string; detail: string } {
+    const cut = prompt.indexOf(': ');
+    if (cut < 1 || cut > 80) return { title: prompt, detail: '' };
+    return { title: prompt.slice(0, cut), detail: prompt.slice(cut + 2) };
+  }
+
   /* ---------- state ---------- */
   let session: TankJudgeSession | null = null;
   let sessionPromise: Promise<void> | null = null;
@@ -381,12 +402,42 @@ const finH = FIN.length;
   }
 
   function showNoAccess(invalid: boolean) {
-    $('noAccessTitle').textContent = invalid ? 'Enlace no válido' : 'Sin acceso';
+    $('noAccessTitle').textContent = invalid ? 'Enlace no válido' : 'Entra como jurado';
     $('noAccessText').textContent = invalid
-      ? 'Ese enlace no es válido. Revisa que lo copiaste completo o pide uno nuevo al organizador.'
-      : 'Necesitas tu enlace personal de juez. Pídelo al organizador.';
+      ? 'Ese enlace ya no es válido. Escribe tu frase de acceso o pide una tarjeta nueva al organizador.'
+      : 'Escanea el QR de tu tarjeta o escribe tu frase de acceso.';
     show('noaccess');
+    $<HTMLInputElement>('phraseInput').focus({ preventScroll: true });
   }
+
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $<HTMLInputElement>('phraseInput');
+    const btn = $<HTMLButtonElement>('loginBtn');
+    const err = $('loginError');
+    err.hidden = true;
+    if (!input.value.trim()) {
+      err.textContent = 'Escribe las tres palabras de tu tarjeta.';
+      err.hidden = false;
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await tankFetch('/api/tank/judge/login', { method: 'POST', body: JSON.stringify({ passphrase: input.value }) });
+      input.value = '';
+      if (invalidLink) {
+        invalidLink = false;
+        history.replaceState(null, '', location.pathname);
+      }
+      await loadSession();
+      route(false);
+    } catch (error) {
+      err.textContent = error instanceof Error ? error.message : 'No pudimos entrar. Inténtalo de nuevo.';
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   /** Route to the right screen from the current session state. */
   function route(fromTitle = false) {
@@ -794,8 +845,10 @@ const finH = FIN.length;
     range.addEventListener('pointerup', commitCurrent);
     range.addEventListener('change', commitCurrent);
 
+    const { title, detail } = splitPrompt(q.prompt);
     box.append(
-      el('p', { class: 'q__prompt', id: `q-${q.id}`, text: `${index + 1}. ${q.prompt}` }),
+      el('p', { class: 'q__prompt', id: `q-${q.id}`, text: `${index + 1}. ${title}` }),
+      ...(detail ? [el('p', { class: 'q__detail', text: detail })] : []),
       readout,
       slider,
     );
@@ -832,7 +885,7 @@ const finH = FIN.length;
       box.append(el('p', { class: 'notice notice--error', text: `Faltan ${missing.length} respuestas:` }));
       const ml = el('ul', { class: 'missing' });
       missing.forEach(({ q, stage }) => {
-        const b = el('button', { type: 'button', text: `${cats[stage].name}: ${q.prompt}` });
+        const b = el('button', { type: 'button', text: `${cats[stage].name}: ${splitPrompt(q.prompt).title}` });
         b.addEventListener('click', () => {
           stageIdx = stage;
           renderStage();

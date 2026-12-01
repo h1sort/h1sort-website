@@ -3,18 +3,21 @@
 // Routes (wired from worker/index.ts):
 //   GET  /tank/<token>          personal judge link: sets the judge cookie and
 //                               redirects to /ai-tank/ (or ?invalid=1)
+//   POST /api/tank/judge/login  {passphrase}: same cookie, for judges who
+//                               type their three-word phrase instead
 //   /api/tank/admin/*           organizer API, guarded by the polls admin
 //                               session (same credentials as /polls)
 //   /api/tank/judge/*           judge API, identity = HttpOnly judge cookie
 //
 // The JSON contract is documented in src/lib/tank.ts, shared with the pages.
-// Schema: migrations/0006_ai_tank.sql. Scores store the index of the chosen
+// Schema: migrations/0006_ai_tank.sql + 0007_ai_tank_passphrases.sql. Scores store the index of the chosen
 // slider stop, so editing a question's points re-scores the leaderboard.
 import {
   type D1PreparedStatement,
   type Env,
   bodyErrorResponse,
   boundedText,
+  hashLoginIdentifier,
   clearCookie,
   getCookie,
   isLocalDevelopment,
@@ -67,6 +70,7 @@ interface JudgeRow {
   id: string;
   name: string;
   token: string;
+  passphrase: string | null;
   created_at: string;
   last_seen_at: string | null;
   submitted: number;
@@ -105,6 +109,7 @@ interface EventDetail {
     name: string;
     token: string;
     link: string;
+    passphrase: string | null;
     createdAt: string;
     lastSeenAt: string | null;
     submitted: number;
@@ -128,37 +133,92 @@ const LIMITS = { categories: 12, questions: 12, projects: 80, judges: 60, scores
 
 const NOT_OPEN = 'event not open';
 
-// Suggested starting rubric for a new event. Every value is editable.
+// Starting rubric for a new event: AI TANK 2026 (5 criteria, 14 elements,
+// 100 points). Each element is scored Cero / Mitad / Completo = 0 / 50 / 100 %
+// of its value, and each criterion's weight equals its points, so a complete
+// scorecard's weighted score is exactly the sum of its points. Every value is
+// editable from the dashboard. Prompts are "Element: description"; the judge
+// view shows the part before the first ': ' as the title.
 const DEFAULT_LEVELS: Level[] = [
-  { label: 'No', points: 0 },
-  { label: 'Parcial', points: 10 },
-  { label: 'Sí', points: 15 },
+  { label: 'Cero', points: 0 },
+  { label: 'Mitad', points: 5 },
+  { label: 'Completo', points: 10 },
 ];
-const DEFAULT_RUBRIC: Array<{ name: string; weight: number; questions: string[] }> = [
+const rubricLevels = (points: number): Level[] => [
+  { label: 'Cero', points: 0 },
+  { label: 'Mitad', points: points / 2 },
+  { label: 'Completo', points },
+];
+const DEFAULT_RUBRIC: Array<{ name: string; weight: number; questions: Array<[prompt: string, points: number]> }> = [
   {
-    name: 'INNOVACIÓN',
-    weight: 25,
-    questions: ['¿El proyecto es innovador?', '¿Usa la IA de forma diferenciada frente a lo que ya existe?'],
-  },
-  {
-    name: 'IMPACTO',
+    name: 'Impacto y generación de valor',
     weight: 30,
-    questions: ['¿El proyecto es claro en su impacto?', '¿El beneficio para el banco o el cliente es medible?'],
-  },
-  {
-    name: 'VIABILIDAD',
-    weight: 25,
     questions: [
-      '¿Es factible con los datos y la tecnología disponibles?',
-      '¿Considera riesgos, regulación y seguridad de la información?',
+      ['Resuelve una necesidad: Atiende un problema real o mejora una actividad del negocio.', 10],
+      ['Genera un beneficio medible: Explica cuánto podríamos ahorrar, mejorar o incrementar en tiempo, costos, productividad o ingresos.', 10],
+      ['Identifica a quién beneficia: Señala cuántos clientes, colaboradores, operaciones o procesos podrían verse favorecidos.', 10],
     ],
   },
   {
-    name: 'PRESENTACIÓN',
-    weight: 20,
-    questions: ['¿El equipo comunicó la propuesta con claridad?'],
+    name: 'Uso estratégico de Inteligencia Artificial',
+    weight: 30,
+    questions: [
+      ['Tiene un propósito claro: Explica para qué utilizará la IA y qué actividad ayudará a resolver.', 10],
+      ['Hace la diferencia: Demuestra por qué utilizar IA ofrece una ventaja frente a la forma actual de trabajar.', 10],
+      ['Explica cómo funcionará: Describe de manera sencilla cómo se utilizará la IA dentro del proceso.', 10],
+    ],
+  },
+  {
+    name: 'Viabilidad de implementación',
+    weight: 15,
+    questions: [
+      ['Es técnicamente posible: Considera herramientas, tecnología e información que podrían permitir su desarrollo.', 5],
+      ['Identifica lo necesario: Señala recursos, tiempos y apoyos que podría requerir.', 5],
+      ['Contempla riesgos y controles: Reconoce posibles limitaciones de seguridad, privacidad, operación o dependencias que deberán atenderse.', 5],
+    ],
+  },
+  {
+    name: 'Escalabilidad y replicabilidad',
+    weight: 15,
+    questions: [
+      ['Puede crecer: Tiene potencial para atender más usuarios, operaciones o necesidades sin incrementar proporcionalmente los recursos.', 5],
+      ['Puede reutilizarse: La solución podría aprovecharse en otros procesos, productos o áreas.', 5],
+      ['Es adaptable: Permite realizar ajustes para responder a nuevas necesidades sin desarrollar nuevamente toda la solución.', 5],
+    ],
+  },
+  {
+    name: 'Innovación y transformación',
+    weight: 10,
+    questions: [
+      ['Propone una mejora relevante: Introduce una forma nueva o significativamente mejor de realizar una actividad, resolver un problema o atender al cliente.', 5],
+      ['Genera una transformación sostenible: Su aplicación puede cambiar positivamente la forma de trabajar, tomar decisiones o prestar un servicio de manera continua.', 5],
+    ],
   },
 ];
+
+// Judge passphrases: three words from a 256-word list (one random byte each,
+// so no modulo bias): 16.7M combinations, plus a per-IP failure limit.
+const PASSPHRASE_WORDS = (
+  'abeja acero agua aguila alba alga almeja ancla anillo arbol arco arena arpa arroz atlas avena ' +
+  'balsa banco barco barro bahia boya brisa bruma buho burbuja cabo cacao cafe calma campo canal ' +
+  'canoa caracol carta casa castor cedro cielo cisne cobre cohete cometa concha cono coral cordel ' +
+  'corona costa crater cristal cubo cuerda delfin diente disco dique duna eco eje enebro erizo espiga ' +
+  'espuma estrella faro fiesta flecha flor foca fogata fresa fruta fuente gacela galeon gaviota globo gota ' +
+  'grano grillo gruta guante hielo hierro higo hoja horno huella humo iman isla jade jardin jirafa ' +
+  'joya juego junco lago lana lanza lapiz laurel lazo leon lima lince lino lirio llama ' +
+  'lluvia lobo loma luna madera maiz mango manta mapa mar marea mate medusa melon menta miel ' +
+  'mimbre mirlo molino monte mora morsa muelle nave nido niebla nieve nogal norte nube nudo oasis ' +
+  'ola olivo onda oro orca oruga oso ostra panda papel parque pasto pato peine perla pez pino ' +
+  'pinza piedra pista playa pluma polen pozo prisma puente puerto pulpo pulsar puma quetzal radar rama rana ' +
+  'raton rayo red remo rio roble roca rosa rubi rueda sal salmon salto sapo selva sello ' +
+  'sendero sirena sol sombra sonar suelo tabla tapir taza techo tejon telar tierra tigre timon tinta tiza ' +
+  'tomate torre trebol trigo trompo trueno tucan tulipan tunel uva vaca valle vapor vela verano viento ' +
+  'vino violin volcan yate yegua yeso zafiro zarza zorro cuarzo dalia ebano faisan glaciar halcon ' +
+  'iglu jaguar koala laguna magma nectar opalo pegaso quinoa reno saturno tejado urraca vikingo yunque zenit'
+).split(' ');
+const PASSPHRASE_RE = /^[a-z]+(?:-[a-z]+){2}$/;
+const JUDGE_LOGIN_LIMIT = 30;
+const JUDGE_LOGIN_WINDOW_SECONDS = 15 * 60;
 
 // ----------------------------------------------------------------------------
 // Entry points
@@ -298,10 +358,10 @@ async function createEvent(request: Request, env: Env, url: URL): Promise<Respon
         env.DB.prepare('INSERT INTO tank_categories (id, event_id, name, weight, position) VALUES (?1, ?2, ?3, ?4, ?5)')
           .bind(categoryId, eventId, category.name, category.weight, categoryIndex),
       );
-      category.questions.forEach((prompt, questionIndex) => {
+      category.questions.forEach(([prompt, points], questionIndex) => {
         statements.push(
           env.DB.prepare('INSERT INTO tank_questions (id, category_id, prompt, levels, position) VALUES (?1, ?2, ?3, ?4, ?5)')
-            .bind(crypto.randomUUID(), categoryId, prompt, JSON.stringify(DEFAULT_LEVELS), questionIndex),
+            .bind(crypto.randomUUID(), categoryId, prompt, JSON.stringify(rubricLevels(points)), questionIndex),
         );
       });
     });
@@ -399,17 +459,33 @@ async function createProject(request: Request, env: Env, url: URL, eventId: stri
   return eventResponse(env, url, eventId, 201);
 }
 
+/** Body {name} adds one judge; {count} adds N judges named "Jurado k". */
 async function createJudge(request: Request, env: Env, url: URL, eventId: string): Promise<Response> {
   const body = await readBody(request);
   if (body instanceof Response) return body;
-  const name = boundedText(body.name, 80);
-  if (!name) return json({ error: 'El nombre del juez es obligatorio (máx. 80 caracteres)' }, 400);
   if (!(await eventExists(env, eventId))) return json({ error: 'Evento no encontrado' }, 404);
-  if ((await countWhere(env, 'tank_judges', 'event_id', eventId)) >= LIMITS.judges) {
+  const existing = await countWhere(env, 'tank_judges', 'event_id', eventId);
+
+  let names: string[];
+  if (body.count !== undefined) {
+    const count = body.count;
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > LIMITS.judges) {
+      return json({ error: `Indica cuántos jueces crear, de 1 a ${LIMITS.judges}` }, 400);
+    }
+    names = Array.from({ length: count }, (_, index) => `Jurado ${existing + index + 1}`);
+  } else {
+    const name = boundedText(body.name, 80);
+    if (!name) return json({ error: 'El nombre del juez es obligatorio (máx. 80 caracteres)' }, 400);
+    names = [name];
+  }
+  if (existing + names.length > LIMITS.judges) {
     return json({ error: `Máximo ${LIMITS.judges} jueces por evento` }, 409);
   }
-  await env.DB.prepare('INSERT INTO tank_judges (id, event_id, name, token) VALUES (?1, ?2, ?3, ?4)')
-    .bind(crypto.randomUUID(), eventId, name, newJudgeToken()).run();
+
+  const passphrases = await newPassphrases(env, names.length);
+  await env.DB.batch(names.map((name, index) =>
+    env.DB.prepare('INSERT INTO tank_judges (id, event_id, name, token, passphrase) VALUES (?1, ?2, ?3, ?4, ?5)')
+      .bind(crypto.randomUUID(), eventId, name, newJudgeToken(), passphrases[index])));
   return eventResponse(env, url, eventId, 201);
 }
 
@@ -478,7 +554,10 @@ async function updateChild(
       if (!name) return json({ error: 'El nombre del juez es obligatorio (máx. 80 caracteres)' }, 400);
       set('name', name);
     }
-    if (body.rotateToken === true) set('token', newJudgeToken());
+    if (body.rotateToken === true) {
+      set('token', newJudgeToken());
+      set('passphrase', (await newPassphrases(env, 1))[0]);
+    }
   }
 
   let move: Move | null = null;
@@ -563,9 +642,9 @@ async function loadEventDetail(env: Env, url: URL, eventId: string): Promise<Eve
     env.DB.prepare('SELECT * FROM tank_projects WHERE event_id = ?1 ORDER BY position, id')
       .bind(eventId).all<ProjectRow>(),
     env.DB.prepare(
-      `SELECT j.id, j.name, j.token, j.created_at, j.last_seen_at,
+      `SELECT j.id, j.name, j.token, j.passphrase, j.created_at, j.last_seen_at,
               (SELECT count(*) FROM tank_scorecards s WHERE s.judge_id = j.id AND s.submitted_at IS NOT NULL) AS submitted
-         FROM tank_judges j WHERE j.event_id = ?1 ORDER BY j.created_at, j.id`,
+         FROM tank_judges j WHERE j.event_id = ?1 ORDER BY j.created_at, j.rowid`,
     ).bind(eventId).all<JudgeRow>(),
   ]);
 
@@ -581,6 +660,7 @@ async function loadEventDetail(env: Env, url: URL, eventId: string): Promise<Eve
       name: judge.name,
       token: judge.token,
       link: `${url.origin}/tank/${judge.token}`,
+      passphrase: judge.passphrase,
       createdAt: judge.created_at,
       lastSeenAt: judge.last_seen_at,
       submitted: Number(judge.submitted),
@@ -707,6 +787,7 @@ async function leaderboardResponse(env: Env, url: URL, eventId: string): Promise
       score: hasVotes ? round1(weightedScore(event.categories, categoryScores)) : null,
       categoryScores: roundRecord(categoryScores),
       avgPoints: hasVotes ? round1(mean(perJudge.map((judge) => judge.points))) : null,
+      totalPoints: hasVotes ? round1(perJudge.reduce((sum, judge) => sum + judge.points, 0)) : null,
       maxPoints: maxTotal,
       judgesSubmitted: perJudge.length,
       judgesStarted: started.get(project.id)?.size ?? 0,
@@ -717,26 +798,37 @@ async function leaderboardResponse(env: Env, url: URL, eventId: string): Promise
     };
   });
 
-  rows.sort((left, right) => {
+  // Only judges who actually scored count: a project's score is the mean over
+  // its submitted scorecards, so no-shows (or a judge who leaves early) do not
+  // drag anyone down. When every voting judge scores every project this ranks
+  // exactly like summing the judges' scores. Ties break on the categories in
+  // rubric order (AI TANK 2026: Impacto first, then Uso estratégico de IA).
+  const compare = (left: typeof rows[number], right: typeof rows[number]): number => {
     if (left.score === null || right.score === null) {
-      if (left.score === right.score) return left.position - right.position;
-      return left.score === null ? 1 : -1;
+      return left.score === right.score ? 0 : left.score === null ? 1 : -1;
     }
-    return right.score - left.score
-      || (right.avgPoints ?? 0) - (left.avgPoints ?? 0)
-      || left.position - right.position;
-  });
+    if (right.score !== left.score) return right.score - left.score;
+    for (const category of event.categories) {
+      const diff = (right.categoryScores[category.id] ?? 0) - (left.categoryScores[category.id] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  };
+  rows.sort((left, right) => compare(left, right) || left.position - right.position);
   // Competition ranking (1, 1, 3). Projects without votes share the last rank.
   rows.forEach((row, index) => {
     const previous = rows[index - 1];
-    const tied = previous && previous.score === row.score && previous.avgPoints === row.avgPoints;
-    row.rank = tied ? previous.rank : index + 1;
+    row.rank = previous && compare(previous, row) === 0 ? previous.rank : index + 1;
   });
+  const judgesVoting = new Set(
+    rows.flatMap((row) => row.perJudge.map((judge) => judge.judgeId)),
+  ).size;
 
   return json({
     event: { id: event.id, title: event.title, status: event.status },
     categories: event.categories.map(({ id, name, weight, weightPct }) => ({ id, name, weight, weightPct })),
     judgesTotal: event.judges.length,
+    judgesVoting,
     ranking: rows.map(({ position: _position, ...row }) => row),
   }, 200);
 }
@@ -767,6 +859,10 @@ async function handleJudge(request: Request, env: Env, url: URL, parts: string[]
   if (parts.length === 1 && parts[0] === 'logout') {
     if (method !== 'POST') return methodNotAllowed('POST');
     return json({ ok: true }, 200, { 'set-cookie': clearCookie(judgeCookieName(url), url) });
+  }
+  if (parts.length === 1 && parts[0] === 'login') {
+    if (method !== 'POST') return methodNotAllowed('POST');
+    return judgeLogin(request, env, url);
   }
 
   const judge = await requireJudge(request, env, url);
@@ -799,6 +895,49 @@ async function handleJudge(request: Request, env: Env, url: URL, parts: string[]
     return submitScorecard(request, env, judge, project.id);
   }
   return json({ error: 'not found' }, 404);
+}
+
+/**
+ * Passphrase sign-in. Failures are rate limited per IP in the shared
+ * poll_auth_attempts table, under an identifier separate from the admin
+ * login, with a roomy limit because judges often share one venue IP.
+ */
+async function judgeLogin(request: Request, env: Env, url: URL): Promise<Response> {
+  const identifierHash = await hashLoginIdentifier(
+    env,
+    `tank-judge\u0000${request.headers.get('cf-connecting-ip') ?? 'unknown'}`,
+  );
+  const now = Math.floor(Date.now() / 1000);
+  const recent = await env.DB.prepare(
+    `SELECT COUNT(*) AS count FROM poll_auth_attempts WHERE identifier_hash = ?1 AND attempted_at >= ?2`,
+  ).bind(identifierHash, now - JUDGE_LOGIN_WINDOW_SECONDS).first<{ count: number }>();
+  if (Number(recent?.count ?? 0) >= JUDGE_LOGIN_LIMIT) {
+    return json({ error: 'Demasiados intentos. Espera unos minutos.' }, 429, {
+      'retry-after': String(JUDGE_LOGIN_WINDOW_SECONDS),
+    });
+  }
+
+  const body = await readBody(request);
+  if (body instanceof Response) return body;
+  const passphrase = normalizePassphrase(body.passphrase);
+  const judge = passphrase
+    ? await env.DB.prepare('SELECT id, token FROM tank_judges WHERE passphrase = ?1')
+      .bind(passphrase).first<{ id: string; token: string }>()
+    : null;
+  if (!judge) {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO poll_auth_attempts (id, identifier_hash, attempted_at) VALUES (?1, ?2, ?3)')
+        .bind(crypto.randomUUID(), identifierHash, now),
+      env.DB.prepare('DELETE FROM poll_auth_attempts WHERE attempted_at < ?1')
+        .bind(now - JUDGE_LOGIN_WINDOW_SECONDS),
+    ]);
+    return json({ error: 'Esa frase no coincide. Revísala en tu tarjeta.' }, 401);
+  }
+
+  await env.DB.prepare(`UPDATE tank_judges SET last_seen_at = datetime('now') WHERE id = ?1`).bind(judge.id).run();
+  return json({ ok: true }, 200, {
+    'set-cookie': serializeCookie(judgeCookieName(url), judge.token, JUDGE_COOKIE_SECONDS, url),
+  });
 }
 
 async function requireJudge(request: Request, env: Env, url: URL): Promise<JudgeContext | Response> {
@@ -966,7 +1105,7 @@ function upsertScorecard(
 // Helpers
 // ----------------------------------------------------------------------------
 
-const LEVELS_ERROR = 'Cada pregunta necesita de 2 a 5 opciones con puntos enteros de 0 a 1000, en orden ascendente, y etiquetas de máx. 40 caracteres';
+const LEVELS_ERROR = 'Cada pregunta necesita de 2 a 5 opciones con puntos de 0 a 1000 (enteros o con .5), en orden ascendente, y etiquetas de máx. 40 caracteres';
 
 function parseLevels(value: unknown): Level[] | null {
   if (!Array.isArray(value) || value.length < 2 || value.length > 5) return null;
@@ -978,7 +1117,7 @@ function parseLevels(value: unknown): Level[] | null {
     if (typeof rawLabel !== 'string') return null;
     const label = rawLabel.normalize('NFKC').trim();
     if (label.length > 40 || /[\u0000-\u001f\u007f]/.test(label)) return null;
-    if (typeof points !== 'number' || !Number.isInteger(points) || points < 0 || points > 1000 || points <= previous) {
+    if (typeof points !== 'number' || !Number.isInteger(points * 2) || points < 0 || points > 1000 || points <= previous) {
       return null;
     }
     previous = points;
@@ -1049,6 +1188,35 @@ async function countWhere(
 
 function newJudgeToken(): string {
   return randomToken(24); // 24 random bytes -> 32 base64url chars
+}
+
+/** Lowercase, accents stripped, any run of spaces or punctuation becomes '-'. */
+function normalizePassphrase(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 120) return null;
+  const words = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .split(/[^a-z]+/).filter(Boolean);
+  const phrase = words.join('-');
+  return PASSPHRASE_RE.test(phrase) ? phrase : null;
+}
+
+/** `count` fresh phrases, unique among themselves and against the table. */
+async function newPassphrases(env: Env, count: number): Promise<string[]> {
+  const result: string[] = [];
+  while (result.length < count) {
+    const batch = new Set<string>();
+    while (batch.size < count - result.length) {
+      const bytes = crypto.getRandomValues(new Uint8Array(3));
+      const phrase = [...bytes].map((byte) => PASSPHRASE_WORDS[byte]).join('-');
+      if (!result.includes(phrase)) batch.add(phrase);
+    }
+    const candidates = [...batch];
+    const { results = [] } = await env.DB.prepare(
+      `SELECT passphrase FROM tank_judges WHERE passphrase IN (${candidates.map((_, i) => `?${i + 1}`).join(', ')})`,
+    ).bind(...candidates).all<{ passphrase: string }>();
+    const taken = new Set(results.map((row) => row.passphrase));
+    result.push(...candidates.filter((phrase) => !taken.has(phrase)));
+  }
+  return result;
 }
 
 function judgeCookieName(url: URL): string {
