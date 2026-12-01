@@ -11,7 +11,7 @@ export default defineConfig({
     sitemap({
       // AI Tank is a private judging tool (pages are noindex too).
       filter: (page) => !page.includes('/ai-tank/'),
-      customPages: ['https://h1sort.com/gbm-ai/', 'https://h1sort.com/claude4aieng/', 'https://h1sort.com/datapub/', 'https://h1sort.com/cide/', 'https://h1sort.com/ai4data/', 'https://h1sort.com/ai4data/01/', 'https://h1sort.com/udlap/'],
+      customPages: ['https://h1sort.com/gbm-ai/', 'https://h1sort.com/claude4aieng/', 'https://h1sort.com/datapub/', 'https://h1sort.com/cide/', 'https://h1sort.com/ai4data/', 'https://h1sort.com/ai4data/01/', 'https://h1sort.com/ai4data/02/', 'https://h1sort.com/udlap/'],
     }),
   ],
   build: {
