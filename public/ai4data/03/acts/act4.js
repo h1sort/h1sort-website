@@ -22,7 +22,7 @@
         <div class="fs">
           <ul class="bullets">
             <li>Preguntas con su SQL correcto, dentro del prompt. El modelo imita la forma.</li>
-            <li data-step="1"><b>Nunca del set dorado.</b> Un ejemplo que es una pregunta del examen es el <em>benchmaxxing</em> de la sesión 02: sube el número, no el sistema.</li>
+            <li data-step="1"><b>Nunca del set dorado.</b> Un ejemplo que es una pregunta del examen sube el número, no el sistema. Es la pregunta que el modelo "pudo haber visto" de la sesión 02, hecha en casa.</li>
             <li data-step="2"><b>Que cubran patrones:</b> un join, un filtro de fecha, un "sin IVA", un agrupado.</li>
             <li data-step="3"><b>Se pagan en cada llamada:</b> 441 tokens más.</li>
           </ul>

@@ -58,6 +58,12 @@ window.agentBadge = (on, fwd) => `<div class="agent-mini">${window.agentSVG(on)}
     #s-modulo1 .take { font-size: 30px; margin: 18px 0 0; }
     #s-modulo1 .bottom { font-size: 40px; margin-top: 44px; max-width: 1600px; line-height: 1.25; }
 
+    #s-conceptos .cp { display: grid; grid-template-columns: 1fr 1fr; gap: 0 64px; margin-top: 4px; }
+    #s-conceptos .c { display: grid; grid-template-columns: 270px 1fr; gap: 0 22px; padding: 11px 0; border-top: 2px solid var(--hair); align-items: baseline; }
+    #s-conceptos .c .k { font-size: 28px; font-weight: 500; line-height: 1.15; }
+    #s-conceptos .c .d { font-size: 23px; line-height: 1.3; color: var(--dim); }
+    #s-conceptos .c .v { display: block; font-family: var(--mono); font-size: 18px; color: var(--accent); margin-top: 6px; letter-spacing: .03em; }
+
     #s-agente .ag { display: grid; grid-template-columns: 620px 1fr; gap: 80px; align-items: center; }
     #s-agente .def { font-size: 52px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; margin: 0 0 14px; }
     #s-agente .def-cite { font-family: var(--mono); font-size: 20px; color: var(--dim); margin: 0 0 40px; }
@@ -150,6 +156,27 @@ window.agentBadge = (on, fwd) => `<div class="agent-mini">${window.agentSVG(on)}
           </div>
         </div>
         <p class="bottom" data-step="2">El modelo es un instrumento. Antes de confiar en él, se mide.</p>`,
+    },
+    {
+      id: 'conceptos',
+      title: 'Conceptos que nos llevamos',
+      time: 240,
+      particles: { shape: 'helix', opacity: 0.08 },
+      html: `
+        <div class="t-label">Módulo 1 · los nombres que vamos a seguir usando</div>
+        <h2 class="t-title">Conceptos que nos llevamos</h2>
+        <div class="cp">
+          <div class="c"><span class="k">Siguiente token</span><span class="d">El modelo solo predice el siguiente token. Todo lo demás se construye encima.<span class="v">vuelve: S01 · siempre</span></span></div>
+          <div class="c"><span class="k">Temperatura</span><span class="d">Divide los logits: más alta, más variedad. Ni en cero es repetible.<span class="v">vuelve: hoy · S10</span></span></div>
+          <div class="c"><span class="k">Consenso</span><span class="d">Qué tanto coinciden las corridas de una pregunta. Consistente no es correcto.<span class="v">vuelve: hoy, en el marcador · S10</span></span></div>
+          <div class="c"><span class="k">Prefill y decode</span><span class="d">Leer el prompt es rápido, en paralelo. Escribir es lento, token por token.<span class="v">vuelve: hoy · S07</span></span></div>
+          <div class="c"><span class="k">KV cache</span><span class="d">Lo leído se guarda. Un prompt que empieza igual se reusa: el caché es por prefijo.<span class="v">vuelve: hoy: la pregunta va al final · S07</span></span></div>
+          <div class="c"><span class="k">Decodificación restringida</span><span class="d">Una máscara apaga los tokens que rompen el schema. Garantiza la forma, no la verdad.<span class="v">vuelve: hoy: action sql | ask</span></span></div>
+          <div class="c"><span class="k">Tool calling</span><span class="d">El modelo pide, tu código ejecuta. Para el modelo, todo es una cadena.<span class="v">vuelve: S06 · tu servidor MCP</span></span></div>
+          <div class="c"><span class="k">Ventana de contexto</span><span class="d">Lo que cabe en una llamada: prompt y respuesta juntos.<span class="v">vuelve: hoy: el diccionario · S04 RAG</span></span></div>
+          <div class="c"><span class="k">Set dorado y marcador</span><span class="d">Tus preguntas, con respuesta calculada con código. El benchmark no es tu pregunta.<span class="v">vuelve: hoy · S09</span></span></div>
+          <div class="c"><span class="k">Tres formas de responder</span><span class="d">El modelo calcula (10%), escribe SQL (70%) o pide SQL con una herramienta (80%).<span class="v">vuelve: hoy: escribe SQL · S06</span></span></div>
+        </div>`,
     },
     {
       id: 'agente',
