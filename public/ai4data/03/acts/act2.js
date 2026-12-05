@@ -55,6 +55,7 @@
       time: 240,
       particles: { shape: 'pages', opacity: 0.12 },
       html: `
+        ${agentBadge('contexto', '→ Sesión 04 · RAG')}
         <div class="t-label">Tokens de entrada medidos por respuesta · Haiku 5.5</div>
         <h2 class="t-title">Anatomía de un prompt para datos</h2>
         <div class="an">

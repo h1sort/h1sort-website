@@ -123,6 +123,7 @@
       time: 360,
       particles: { shape: 'ask', opacity: 0.28 },
       html: `
+        ${agentBadge('herramientas', '→ Sesión 06 · tu MCP')}
         <div class="t-label">v3 · la regla y el schema</div>
         <h2 class="t-title">Preguntar en lugar de escoger</h2>
         <div class="rg">
@@ -201,6 +202,7 @@ uv run sesiones/03/lab-prompts/compare_prompts.py</pre>
       time: 300,
       particles: { shape: 'fork', opacity: 0.14 },
       html: `
+        ${agentBadge('evaluaciones', '→ Sesiones 09 a 12')}
         <div class="t-label">Set oculto · Haiku 5.5 · 6 preguntas × 3 corridas, dos tandas</div>
         <h2 class="t-title">De 100% a 83%</h2>
         <div class="sx">
