@@ -38,6 +38,7 @@
       time: 300,
       particles: { shape: 'scatter', opacity: 0.14 },
       html: `
+        ${agentBadge('evaluaciones', '→ Sesión 09 · errores')}
         <div class="t-label">v0 · Haiku 5.5 · 3 corridas</div>
         <h2 class="t-title">Sin diccionario, el modelo adivina</h2>
         <div class="ad">
@@ -59,6 +60,7 @@
       time: 240,
       particles: { shape: 'helix', opacity: 0.18 },
       html: `
+        ${agentBadge('contexto', '→ Sesión 08 · modelo semántico')}
         <div class="t-label">caso/diccionario.md · lo que v1 agrega</div>
         <h2 class="t-title">El diccionario: qué significa cada cosa</h2>
         <div class="dc">
