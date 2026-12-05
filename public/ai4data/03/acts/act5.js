@@ -23,8 +23,8 @@
     #s-regla pre.code { font-size: 21px; white-space: pre-wrap; }
     #s-regla ul.bullets li { font-size: 31px; }
 
-    #s-lab-v3 .lb { display: grid; grid-template-columns: 1fr 640px; gap: 56px; }
-    #s-lab-v3 pre.code { font-size: 22px; }
+    #s-lab-v3 .lb { display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 56px; }
+    #s-lab-v3 pre.code { font-size: 22px; white-space: pre-wrap; word-break: break-all; }
     #s-lab-v3 ul { margin: 0; padding-left: 36px; }
     #s-lab-v3 li { font-size: 29px; line-height: 1.35; margin-bottom: 16px; }
     #s-tu-regla .lb { display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 56px; }
@@ -109,7 +109,7 @@
               <li>En el encabezado: <span class="mono">output: sql_or_ask</span>. Ahora el modelo puede contestar <span class="mono">action: "ask"</span>.</li>
               <li>Agrega <b>tus</b> instrucciones: cuándo preguntar y cuándo no.</li>
             </ul>
-<pre class="code" style="margin-top:22px">uv run sesiones/03/lab-prompts/score_prompt.py --prompt sesiones/03/lab-prompts/prompts/mio.md --claude</pre>
+<pre class="code" style="margin-top:22px">uv run sesiones/03/lab-prompts/score_prompt.py --prompt sesiones/03/lab-prompts/prompts/mio.md</pre>
           </div>
           <ul>
             <li><b>Dos números:</b> que pregunte en las ambiguas y no pregunte en las claras.</li>
@@ -151,15 +151,16 @@
         ${Timer.html(8)}
         <div class="lb">
           <div>
-<pre class="code">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --claude --runs 3
+<pre class="code">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --runs 3
 uv run sesiones/03/lab-prompts/compare_prompts.py</pre>
             <div class="t-label accent" style="margin-top:30px">¿Y otro modelo?</div>
-<pre class="code">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --claude --model claude-sonnet-5-5</pre>
+<pre class="code">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --model anthropic/claude-sonnet-5.5</pre>
           </div>
           <ul>
             <li><b>Preguntó si era ambigua:</b> lo que buscamos, 100%.</li>
             <li><b>Preguntó de más:</b> lo que no queremos, 0%.</li>
             <li><b>Lee las aclaraciones:</b> ¿se entienden?</li>
+            <li><b>Costo de Sonnet:</b> agrega <span class="mono">--price-in 2 --price-out 10</span></li>
           </ul>
         </div>`,
     },
@@ -193,8 +194,7 @@ uv run sesiones/03/lab-prompts/compare_prompts.py</pre>
           <li data-step="1">Estas seis no estaban en mi cabeza cuando escribí v3. Tres claras, tres ambiguas.</li>
           <li data-step="2"><b>Predicción al chat:</b> ¿cuánto saca v3 aquí?</li>
         </ul>
-<pre class="code" data-step="3" style="margin-top:34px;max-width:1500px">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --claude --runs 3 \\
-  --golden sesiones/03/references/set_oculto_03.jsonl</pre>`,
+<pre class="code" data-step="3" style="margin-top:34px;font-size:21px">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --runs 3 --golden sesiones/03/references/set_oculto_03.jsonl</pre>`,
     },
     {
       id: 'oculto',

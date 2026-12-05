@@ -132,16 +132,18 @@ Primeras filas (CSV):
         <div class="lb">
           <div>
             <div class="t-label accent">En tu .env</div>
-<pre class="code">ANTHROPIC_API_KEY=tu-llave
-ANTHROPIC_PRECIO_ENTRADA=0.10
-ANTHROPIC_PRECIO_SALIDA=0.50</pre>
+<pre class="code">LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=anthropic/claude-haiku-5.5
+LLM_API_KEY=tu-llave
+LLM_PRECIO_ENTRADA=0.10
+LLM_PRECIO_SALIDA=0.50</pre>
             <div class="t-label accent" style="margin-top:30px">Corre</div>
-<pre class="code">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v0 --claude --trace</pre>
+<pre class="code">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v0 --trace</pre>
           </div>
           <ul>
             <li><b>12 preguntas × 2 corridas.</b> Las de asterisco son ambiguas.</li>
             <li><b>Mira el SQL</b> de las que fallan: ¿qué adivinó?</li>
-            <li><b>¿Sin llave?</b> <span class="mono">--openai</span> con la tuya, o sigue mi pantalla.</li>
+            <li><b>¿Sin llave?</b> Sigue mi pantalla. Con llave propia de OpenAI: <span class="mono">--openai</span>.</li>
             <li><b>Ver el prompt:</b> <span class="mono">--prompt v0 --show</span></li>
           </ul>
         </div>`,
