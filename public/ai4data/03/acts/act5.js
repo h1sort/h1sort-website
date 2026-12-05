@@ -194,7 +194,7 @@ uv run sesiones/03/lab-prompts/compare_prompts.py</pre>
           <li data-step="1">Estas seis no estaban en mi cabeza cuando escribí v3. Tres claras, tres ambiguas.</li>
           <li data-step="2"><b>Predicción al chat:</b> ¿cuánto saca v3 aquí?</li>
         </ul>
-<pre class="code" data-step="3" style="margin-top:34px;font-size:21px">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --runs 3 --golden sesiones/03/references/set_oculto_03.jsonl</pre>`,
+<pre class="code" data-step="3" style="margin-top:34px;font-size:21px">uv run sesiones/03/lab-prompts/score_prompt.py --prompt v3 --runs 3 --golden caso/set_oculto_03.jsonl</pre>`,
     },
     {
       id: 'oculto',
