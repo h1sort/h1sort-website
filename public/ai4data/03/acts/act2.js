@@ -23,7 +23,7 @@
     #s-caso .cs p { font-size: 29px; color: var(--dim); line-height: 1.38; margin: 0 0 14px; }
     #s-caso .cs .big { font-size: 72px; margin: 6px 0; color: var(--fg); }
 
-    #s-lab-v0 .lb { display: grid; grid-template-columns: 1fr 640px; gap: 56px; }
+    #s-lab-v0 .lb { display: grid; grid-template-columns: minmax(0, 1fr) 640px; gap: 56px; }
     #s-lab-v0 pre.code { font-size: 22px; }
     #s-lab-v0 ul { margin: 0; padding-left: 36px; }
     #s-lab-v0 li { font-size: 29px; line-height: 1.35; margin-bottom: 16px; }
