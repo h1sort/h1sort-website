@@ -1,0 +1,27 @@
+---
+// Brand lockup for /navidad/. Uses the official Santander logo if it has been
+// added to the repo at public/navidad/santander-logo.svg (drop the file from
+// the brand portal and rebuild, no code change); otherwise a text wordmark.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { EVENT } from '../lib/navidad';
+
+export interface Props {
+  showEvent?: boolean;
+}
+const { showEvent = true } = Astro.props;
+const LOGO_PATH = '/navidad/santander-logo.svg';
+const hasLogo = existsSync(join(process.cwd(), 'public', LOGO_PATH));
+---
+
+<span class="nv-brand">
+  {hasLogo
+    ? <img class="nv-brand-logo" src={LOGO_PATH} alt={EVENT.brand} />
+    : <span class="nv-wordmark">{EVENT.brand}</span>}
+  {showEvent && (
+    <>
+      <span class="nv-brand-divider" aria-hidden="true"></span>
+      <span class="nv-brand-event">{EVENT.name}</span>
+    </>
+  )}
+</span>

@@ -188,6 +188,12 @@ async function handlePollsApi(request: Request, env: Env, url: URL): Promise<Res
     return createPublicAnswer(request, env, url, answerMatch[1]);
   }
 
+  const publicGroupStateMatch = path.match(/^\/api\/polls\/public\/groups\/([^/]+)\/state$/);
+  if (publicGroupStateMatch) {
+    if (request.method !== 'GET') return methodNotAllowed('GET');
+    return getPublicGroupState(env, publicGroupStateMatch[1]);
+  }
+
   const publicGroupMatch = path.match(/^\/api\/polls\/public\/groups\/([^/]+)$/);
   if (publicGroupMatch) {
     if (request.method !== 'GET') return methodNotAllowed('GET');
@@ -305,7 +311,7 @@ async function getAdminGroups(request: Request, env: Env, url: URL): Promise<Res
        FROM poll_groups g
        LEFT JOIN polls p ON p.group_id = g.id
        LEFT JOIN poll_options o ON o.poll_id = p.id
-      ORDER BY g.created_at DESC, p.created_at DESC, o.position ASC`,
+      ORDER BY g.created_at DESC, g.rowid DESC, p.created_at DESC, p.rowid DESC, o.position ASC`,
   ).all<Record<string, unknown>>();
 
   return json({ groups: buildAdminGroups(result.results ?? []) }, 200);
@@ -631,6 +637,31 @@ async function getPublicGroup(
       title: group.title,
       polls: Array.from(polls.values()),
     },
+  }, 200);
+}
+
+// Cheap heartbeat for rooms with many voters (e.g. /navidad/ with ~200
+// phones): only the id and status of each published question, no counts and
+// no per-voter lookups, so polling it every few seconds stays light on D1.
+// Clients refetch the full group only when this list changes.
+async function getPublicGroupState(env: Env, rawCode: string): Promise<Response> {
+  if (!sessionSecretConfigured(env)) return json({ error: 'polls unavailable' }, 503);
+  const code = normalizeGroupCode(rawCode);
+  if (!code) return json({ error: 'group not found' }, 404);
+
+  const group = await env.DB.prepare(
+    `SELECT id FROM poll_groups WHERE code = ?1`,
+  ).bind(code).first<{ id: string }>();
+  if (!group) return json({ error: 'group not found' }, 404);
+
+  const result = await env.DB.prepare(
+    `SELECT id, status FROM polls
+      WHERE group_id = ?1 AND status != 'draft'
+      ORDER BY rowid ASC`,
+  ).bind(group.id).all<{ id: string; status: PollStatus }>();
+
+  return json({
+    polls: (result.results ?? []).map((row) => ({ id: row.id, status: row.status })),
   }, 200);
 }
 

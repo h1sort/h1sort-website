@@ -1,0 +1,11 @@
+---
+// A string of twinkling holiday lights across the top of the /navidad/ room.
+// Bulbs sit on the low point of each 64px wire scallop (see .nv-lights).
+const bulbs = Array.from({ length: 48 });
+---
+
+<div class="nv-lights" aria-hidden="true">
+  <div class="nv-lights-row">
+    {bulbs.map(() => <span class="nv-bulb"></span>)}
+  </div>
+</div>

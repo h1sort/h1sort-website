@@ -1,0 +1,274 @@
+/* ================================================================
+   NAVIDAD · Santander end-of-year voting room (/navidad/)
+   The second sanctioned exception to the Editorial Acid theme (after
+   AI Tank). Only imported by src/pages/navidad/*. Every token is scoped
+   to .navidad so nothing leaks into the rest of h1sort.com.
+   Santander red + white, with gold, pine and snow for the season.
+   Fonts reuse the site's self-hosted families (Fraunces, Work Sans,
+   IBM Plex Mono): no new font files.
+   ================================================================ */
+
+.navidad {
+  --nv-red: #ec0000;
+  --nv-red-deep: #c00000;
+  --nv-red-night: #7a0000;
+  --nv-white: #ffffff;
+  --nv-snow: #fff8f4;
+  --nv-ink: #241b1b;
+  --nv-muted: #6e6262;
+  --nv-rule: rgba(36, 27, 27, 0.12);
+  --nv-gold: #f5c443;
+  --nv-gold-deep: #c99212;
+  --nv-pine: #138a55;
+  --nv-pine-deep: #0b5a37;
+  --nv-red-soft: rgba(236, 0, 0, 0.07);
+  --nv-radius: 20px;
+  --nv-radius-sm: 12px;
+  --nv-shadow: 0 18px 50px -18px rgba(70, 0, 0, 0.55);
+  --nv-display: 'Fraunces', Georgia, serif;
+  --nv-ui: 'Work Sans', system-ui, sans-serif;
+  --nv-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  position: relative;
+  min-height: 100svh;
+  color: var(--nv-white);
+  font-family: var(--nv-ui);
+  background:
+    radial-gradient(120% 70% at 50% -10%, #ff2a1f 0%, transparent 60%),
+    linear-gradient(180deg, var(--nv-red) 0%, var(--nv-red-deep) 55%, var(--nv-red-night) 100%);
+  overflow-x: hidden;
+  isolation: isolate;
+}
+
+/* The site's paper grain multiplies over red and muddies it. */
+body:has(.navidad) { background: var(--nv-red-night, #7a0000); }
+body:has(.navidad) .grain { display: none; }
+
+.navidad [hidden] { display: none !important; }
+.navidad ::selection { background: var(--nv-gold); color: var(--nv-ink); }
+.navidad :focus-visible { outline: 3px solid var(--nv-gold); outline-offset: 3px; }
+
+.nv-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------
+   Snow canvas + garland
+   --------------------------------------------------------------- */
+.nv-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.nv-lights {
+  position: relative;
+  z-index: 2;
+  height: 46px;
+  overflow: hidden;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='26' viewBox='0 0 64 26'%3E%3Cpath d='M0 4 Q32 26 64 4' fill='none' stroke='%23360000' stroke-width='2'/%3E%3C/svg%3E") repeat-x 0 0 / 64px 26px;
+}
+.nv-lights-row { display: flex; width: max-content; }
+.nv-bulb {
+  position: relative;
+  flex: 0 0 64px;
+  height: 46px;
+}
+.nv-bulb::before {
+  /* socket */
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: 28px;
+  width: 8px;
+  height: 7px;
+  border-radius: 2px;
+  background: #2a0000;
+}
+.nv-bulb::after {
+  content: '';
+  position: absolute;
+  top: 19px;
+  left: 25px;
+  width: 14px;
+  height: 20px;
+  border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+  background: var(--bulb, var(--nv-gold));
+  box-shadow: 0 0 14px 3px var(--bulb, var(--nv-gold));
+  animation: nv-twinkle 2.6s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+.nv-bulb:nth-child(4n + 1) { --bulb: var(--nv-gold); }
+.nv-bulb:nth-child(4n + 2) { --bulb: #ffffff; --delay: 0.7s; }
+.nv-bulb:nth-child(4n + 3) { --bulb: #36d389; --delay: 1.3s; }
+.nv-bulb:nth-child(4n + 4) { --bulb: #ffd9a8; --delay: 1.9s; }
+@keyframes nv-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; box-shadow: 0 0 4px 1px var(--bulb, var(--nv-gold)); }
+}
+
+/* ---------------------------------------------------------------
+   Brand row
+   --------------------------------------------------------------- */
+.nv-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--nv-white);
+}
+.nv-brand-logo { height: 30px; width: auto; }
+.nv-wordmark {
+  font-family: var(--nv-ui);
+  font-weight: 600;
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.nv-brand-divider { width: 1px; height: 1.5rem; background: rgba(255, 255, 255, 0.45); }
+.nv-brand-event {
+  font-family: var(--nv-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+/* ---------------------------------------------------------------
+   Shared pieces
+   --------------------------------------------------------------- */
+.nv-eyebrow {
+  font-family: var(--nv-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.nv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  font-family: var(--nv-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: var(--nv-red-soft);
+  color: var(--nv-red-deep);
+}
+.nv-chip-open { background: rgba(19, 138, 85, 0.12); color: var(--nv-pine-deep); }
+.nv-chip-open::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--nv-pine);
+  animation: nv-pulse 1.6s ease-in-out infinite;
+}
+.nv-chip-closed { background: var(--nv-ink); color: var(--nv-white); }
+.nv-chip-draft { background: rgba(36, 27, 27, 0.07); color: var(--nv-muted); }
+@keyframes nv-pulse { 50% { opacity: 0.35; } }
+
+.nv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3.1rem;
+  padding: 0.75rem 1.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--nv-red);
+  color: var(--nv-white);
+  font: 600 1rem/1.1 var(--nv-ui);
+  cursor: pointer;
+  transition: transform 0.2s var(--ease), background 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.nv-btn:hover:not(:disabled) { background: var(--nv-red-deep); transform: translateY(-1px); box-shadow: 0 10px 22px -12px rgba(120, 0, 0, 0.8); }
+.nv-btn:active:not(:disabled) { transform: translateY(1px); }
+.nv-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.nv-btn[aria-busy='true'] { cursor: wait; }
+.nv-btn-ghost { background: transparent; color: var(--nv-ink); box-shadow: inset 0 0 0 1.5px var(--nv-rule); }
+.nv-btn-ghost:hover:not(:disabled) { background: var(--nv-red-soft); box-shadow: inset 0 0 0 1.5px var(--nv-red); }
+.nv-btn-gold { background: var(--nv-gold); color: var(--nv-ink); }
+.nv-btn-gold:hover:not(:disabled) { background: #ffd55e; }
+.nv-btn-pine { background: var(--nv-pine); }
+.nv-btn-pine:hover:not(:disabled) { background: var(--nv-pine-deep); }
+.nv-btn-sm { min-height: 2.4rem; padding: 0.5rem 1rem; font-size: 0.88rem; }
+.nv-btn-block { width: 100%; }
+
+.nv-card {
+  position: relative;
+  background: var(--nv-white);
+  color: var(--nv-ink);
+  border-radius: var(--nv-radius);
+  box-shadow: var(--nv-shadow);
+}
+
+.nv-field { display: block; }
+.nv-field > span {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-family: var(--nv-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--nv-muted);
+}
+.nv-input {
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 1.5px solid var(--nv-rule);
+  border-radius: var(--nv-radius-sm);
+  background: var(--nv-snow);
+  color: var(--nv-ink);
+  font: 400 1rem/1.4 var(--nv-ui);
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.nv-input:focus { outline: none; border-color: var(--nv-red); box-shadow: 0 0 0 4px var(--nv-red-soft); }
+textarea.nv-input { min-height: 7.5rem; resize: vertical; }
+
+.nv-note { min-height: 1.35em; margin-top: 0.7rem; font-size: 0.9rem; color: var(--nv-muted); }
+.nv-note.is-error { color: var(--nv-red-deep); font-weight: 500; }
+
+/* Result bars (voter card + admin list) */
+.nv-results { display: grid; gap: 0.95rem; }
+.nv-result { display: grid; gap: 0.4rem; }
+.nv-result-copy { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.nv-result-copy span { font-weight: 500; }
+.nv-result-copy strong { font-family: var(--nv-mono); font-size: 0.8rem; font-weight: 500; color: var(--nv-muted); white-space: nowrap; }
+.nv-track { height: 0.7rem; border-radius: 999px; background: rgba(36, 27, 27, 0.07); overflow: hidden; }
+.nv-track > span { display: block; height: 100%; border-radius: inherit; background: var(--nv-red); transition: width 0.9s var(--ease-expo); }
+.nv-result.is-winner .nv-track > span { background: linear-gradient(90deg, var(--nv-gold-deep), var(--nv-gold)); }
+.nv-result.is-winner .nv-result-copy span::after { content: ' ★'; color: var(--nv-gold-deep); }
+
+/* Celebration burst */
+.nv-burst { position: fixed; z-index: 50; width: 0; height: 0; pointer-events: none; }
+.nv-burst span {
+  position: absolute;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: nv-burst 1.15s var(--ease-expo) forwards;
+}
+@keyframes nv-burst {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--dx), calc(var(--dy) + 90px)) rotate(var(--rot)); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-bulb::after,
+  .nv-chip-open::before { animation: none; }
+  .nv-track > span { transition: none; }
+}

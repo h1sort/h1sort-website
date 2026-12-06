@@ -1,0 +1,563 @@
+---
+import Base from '../../layouts/Base.astro';
+import NavidadSnow from '../../components/NavidadSnow.astro';
+import NavidadLights from '../../components/NavidadLights.astro';
+import NavidadBrand from '../../components/NavidadBrand.astro';
+import { EVENT } from '../../lib/navidad';
+import '../../styles/navidad.css';
+
+const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los resultados se revelan al cerrar cada pregunta'];
+---
+
+<Base
+  title={`Votación · ${EVENT.brand} ${EVENT.name}`}
+  description="Votación en vivo del cierre de año. Escanea el QR, elige y listo."
+  path="/navidad"
+  assistant={false}
+  lang="es"
+  noindex
+>
+  <main class="navidad nv-vote">
+    <NavidadSnow />
+    <NavidadLights />
+
+    <div class="nv-shell">
+      <header class="nv-head">
+        <NavidadBrand />
+      </header>
+
+      <section class="nv-hero">
+        <p class="nv-eyebrow">Votación en vivo · {EVENT.dateLabel}</p>
+        <h1 class="nv-title" id="roomTitle">Felices <em>fiestas</em></h1>
+      </section>
+
+      <!-- Loading -->
+      <section class="nv-card nv-panel" id="bootView" aria-live="polite">
+        <div class="nv-waiting"><span></span><span></span><span></span></div>
+        <p class="nv-lead">Preparando la sala...</p>
+      </section>
+
+      <!-- No code in the link: type it -->
+      <section class="nv-card nv-panel" id="codeView" hidden>
+        <span class="nv-chip">Entrar</span>
+        <h2 class="nv-question">Escanea el QR de la pantalla</h2>
+        <p class="nv-lead">O escribe el código que aparece debajo del QR.</p>
+        <form class="nv-code-form" id="codeForm" novalidate>
+          <label class="nv-field">
+            <span>Código</span>
+            <input class="nv-input nv-code-input" name="code" type="text" inputmode="text" autocomplete="off"
+              autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHIJ" maxlength="14" required />
+          </label>
+          <button class="nv-btn nv-btn-block" type="submit">Entrar a votar</button>
+          <p class="nv-note" id="codeMessage" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <!-- The room -->
+      <section class="nv-card nv-panel" id="roomView" hidden>
+        <div class="nv-progress" id="roomProgress" hidden></div>
+        <div class="nv-toast" id="roomToast" role="status" aria-live="polite" hidden></div>
+        <div class="nv-room-head">
+          <span class="nv-chip" id="roomChip"></span>
+        </div>
+        <h2 class="nv-question" id="roomQuestion"></h2>
+        <p class="nv-lead" id="roomLead"></p>
+        <form class="nv-vote-form" id="voteForm" novalidate></form>
+        <div class="nv-room-results" id="roomResults"></div>
+        <p class="nv-note" id="roomMessage" role="status" aria-live="polite"></p>
+      </section>
+
+      <footer class="nv-foot">
+        <p>{footerNotes.join(' · ')}</p>
+        <a href="/">h1sort.com</a>
+      </footer>
+    </div>
+
+    <noscript>
+      <p class="nv-noscript">Activa JavaScript para votar.</p>
+    </noscript>
+  </main>
+
+  <script>
+    import {
+      ApiError,
+      type Poll,
+      type PollGroup,
+      celebrate,
+      errorEs,
+      escapeHtml,
+      normalizeGroupCode,
+      pollTotal,
+      requestJson,
+    } from '../../lib/navidad';
+
+    const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const bootView = byId<HTMLElement>('bootView');
+    const codeView = byId<HTMLElement>('codeView');
+    const roomView = byId<HTMLElement>('roomView');
+    const codeForm = byId<HTMLFormElement>('codeForm');
+    const voteForm = byId<HTMLFormElement>('voteForm');
+    const roomTitle = byId<HTMLElement>('roomTitle');
+    const roomChip = byId<HTMLElement>('roomChip');
+    const roomQuestion = byId<HTMLElement>('roomQuestion');
+    const roomLead = byId<HTMLElement>('roomLead');
+    const roomResults = byId<HTMLElement>('roomResults');
+    const roomProgress = byId<HTMLElement>('roomProgress');
+    const roomToast = byId<HTMLElement>('roomToast');
+
+    const LETTERS = 'ABCDEFGH';
+    const HEARTBEAT_MS = 6000;
+    const HEARTBEAT_JITTER_MS = 3000;
+    const HEARTBEAT_BACKOFF_MS = 15000;
+
+    let groupCode = '';
+    let group: PollGroup | null = null;
+    let activePoll: Poll | null = null;
+    let stateSignature = '';
+    let heartbeatTimer = 0;
+    let heartbeatBusy = false;
+    let toastTimer = 0;
+
+    const show = (view: HTMLElement) => {
+      for (const element of [bootView, codeView, roomView]) element.hidden = element !== view;
+    };
+
+    const setMessage = (id: string, message: string, error = false) => {
+      const element = byId<HTMLElement>(id);
+      element.textContent = message;
+      element.classList.toggle('is-error', error);
+    };
+
+    const signatureOf = (polls: { id: string; status: string }[]) =>
+      polls.map((poll) => `${poll.id}:${poll.status}`).join(',');
+
+    const chip = (text: string, tone: 'open' | 'closed' | 'draft' | '' = '') => {
+      roomChip.textContent = text;
+      roomChip.className = `nv-chip${tone ? ` nv-chip-${tone}` : ''}`;
+    };
+
+    function toast(message: string) {
+      window.clearTimeout(toastTimer);
+      roomToast.textContent = message;
+      roomToast.hidden = false;
+      toastTimer = window.setTimeout(() => { roomToast.hidden = true; }, 3200);
+    }
+
+    function renderProgress(polls: Poll[]) {
+      if (polls.length < 2) {
+        roomProgress.hidden = true;
+        return;
+      }
+      roomProgress.hidden = false;
+      roomProgress.innerHTML = polls.map((poll) => {
+        const state = poll === activePoll ? 'is-current' : poll.voted ? 'is-done' : poll.status === 'closed' ? 'is-closed' : '';
+        return `<span class="${state}"></span>`;
+      }).join('');
+      roomProgress.setAttribute('aria-label', `${polls.filter((poll) => poll.voted).length} de ${polls.length} preguntas respondidas`);
+    }
+
+    function resultsMarkup(poll: Poll, index: number) {
+      const total = pollTotal(poll);
+      const header = `
+        <div class="nv-result-head">
+          <span class="nv-eyebrow">Pregunta ${index + 1}</span>
+          <h3>${escapeHtml(poll.question)}</h3>
+        </div>`;
+      if (poll.kind === 'text') {
+        return `
+          <section class="nv-result-block">
+            ${header}
+            <p class="nv-text-count"><strong>${total}</strong> ${total === 1 ? 'respuesta' : 'respuestas'}. Son anónimas y no se muestran.</p>
+          </section>`;
+      }
+      const top = Math.max(0, ...poll.options.map((option) => option.count ?? 0));
+      return `
+        <section class="nv-result-block">
+          ${header}
+          <div class="nv-results">
+            ${poll.options.map((option) => {
+              const count = option.count ?? 0;
+              const percentage = total ? Math.round(count / total * 100) : 0;
+              return `
+                <div class="nv-result${top > 0 && count === top ? ' is-winner' : ''}">
+                  <div class="nv-result-copy">
+                    <span>${escapeHtml(option.label)}</span>
+                    <strong>${percentage}% · ${count}</strong>
+                  </div>
+                  <div class="nv-track"><span style="width:${percentage}%"></span></div>
+                </div>`;
+            }).join('')}
+          </div>
+          <p class="nv-total">${total} ${total === 1 ? 'voto' : 'votos'}</p>
+        </section>`;
+    }
+
+    function renderQuestion(poll: Poll, polls: Poll[]) {
+      activePoll = poll;
+      const position = polls.indexOf(poll) + 1;
+      chip(polls.length > 1 ? `Pregunta ${position} de ${polls.length}` : 'Votación abierta', 'open');
+      roomQuestion.textContent = poll.question;
+      roomResults.innerHTML = '';
+      setMessage('roomMessage', '');
+      voteForm.removeAttribute('aria-busy');
+      renderProgress(polls);
+
+      if (poll.kind === 'text') {
+        const maxLength = poll.maxLength ?? 500;
+        roomLead.textContent = 'Escribe una respuesta corta.';
+        voteForm.innerHTML = `
+          <label class="nv-field">
+            <span class="nv-sr-only">Tu respuesta</span>
+            <textarea class="nv-input nv-answer" name="body" maxlength="${maxLength}" required></textarea>
+          </label>
+          <div class="nv-answer-meta">
+            <span>Sin nombres ni datos personales</span>
+            <span data-counter>0 / ${maxLength}</span>
+          </div>
+          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Enviar respuesta</button>`;
+        return;
+      }
+
+      roomLead.textContent = 'Toca una opción y confirma tu voto.';
+      voteForm.innerHTML = `
+        <fieldset class="nv-options">
+          <legend class="nv-sr-only">Opciones</legend>
+          ${poll.options.map((option, index) => `
+            <label class="nv-option">
+              <input type="radio" name="optionId" value="${option.id}" />
+              <span class="nv-option-mark" aria-hidden="true">${LETTERS[index] ?? index + 1}</span>
+              <span class="nv-option-label">${escapeHtml(option.label)}</span>
+              <svg class="nv-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </label>`).join('')}
+        </fieldset>
+        <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar</button>`;
+    }
+
+    function renderIdle(polls: Poll[], justVoted: boolean) {
+      activePoll = null;
+      voteForm.innerHTML = '';
+      setMessage('roomMessage', '');
+      renderProgress(polls);
+      const closed = polls.filter((poll) => poll.status === 'closed');
+      const allClosed = polls.length > 0 && closed.length === polls.length;
+
+      if (!polls.length) {
+        chip('En espera', 'draft');
+        roomQuestion.textContent = 'La votación empieza en un momento';
+        roomLead.innerHTML = 'Deja esta página abierta: la primera pregunta aparecerá aquí sola.<span class="nv-waiting nv-waiting-inline"><span></span><span></span><span></span></span>';
+      } else if (allClosed) {
+        chip('Resultados', 'closed');
+        roomQuestion.textContent = justVoted ? '¡Gracias por votar!' : 'Así votó la sala';
+        roomLead.textContent = 'La votación cerró. Felices fiestas y gracias por este año.';
+      } else {
+        chip(justVoted ? 'Voto registrado' : 'Al día', 'open');
+        roomQuestion.textContent = justVoted ? '¡Gracias! Tu voto quedó registrado' : 'Ya respondiste todo lo abierto';
+        roomLead.innerHTML = 'No cierres esta página: la siguiente pregunta aparecerá aquí sola.<span class="nv-waiting nv-waiting-inline"><span></span><span></span><span></span></span>';
+      }
+
+      roomResults.innerHTML = closed.length
+        ? `<div class="nv-results-title nv-eyebrow">Resultados</div>${closed.map((poll) => resultsMarkup(poll, polls.indexOf(poll))).join('')}`
+        : '';
+    }
+
+    function render(justVoted = false) {
+      if (!group) return;
+      const polls = group.polls;
+      roomTitle.textContent = group.title;
+      document.title = `${group.title} · Votación`;
+      const next = polls.find((poll) => poll.status === 'open' && !poll.voted);
+      if (next) {
+        renderQuestion(next, polls);
+        if (justVoted) toast('Voto registrado. Sigue la siguiente pregunta.');
+      } else {
+        renderIdle(polls, justVoted);
+      }
+      show(roomView);
+    }
+
+    async function loadGroup(justVoted = false) {
+      const data = await requestGroup();
+      group = data.group;
+      stateSignature = signatureOf(group.polls);
+      render(justVoted);
+    }
+
+    function requestGroup() {
+      return requestJson<{ group: PollGroup }>(`/api/polls/public/groups/${encodeURIComponent(groupCode)}`);
+    }
+
+    // Heartbeat: a cheap status list every ~6 to 9 s while the page is visible.
+    // The full group (with closed-question counts) is only refetched when a
+    // question opens or closes, so 200 phones stay light on the database.
+    function scheduleHeartbeat(delay = HEARTBEAT_MS + Math.random() * HEARTBEAT_JITTER_MS) {
+      window.clearTimeout(heartbeatTimer);
+      heartbeatTimer = window.setTimeout(heartbeat, delay);
+    }
+
+    async function heartbeat() {
+      if (!groupCode || document.hidden || heartbeatBusy) return;
+      heartbeatBusy = true;
+      try {
+        const state = await requestJson<{ polls: { id: string; status: string }[] }>(
+          `/api/polls/public/groups/${encodeURIComponent(groupCode)}/state`,
+        );
+        const signature = signatureOf(state.polls);
+        if (signature !== stateSignature) {
+          const typing = activePoll && state.polls.some((poll) => poll.id === activePoll!.id && poll.status === 'open');
+          // Someone mid-answer keeps their screen; the vote reloads the group.
+          if (!typing) await loadGroup();
+        }
+        scheduleHeartbeat();
+      } catch {
+        scheduleHeartbeat(HEARTBEAT_BACKOFF_MS);
+      } finally {
+        heartbeatBusy = false;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && groupCode) scheduleHeartbeat(150);
+    });
+
+    async function enterRoom(code: string) {
+      groupCode = code;
+      show(bootView);
+      try {
+        await loadGroup();
+        scheduleHeartbeat();
+      } catch (error) {
+        groupCode = '';
+        show(codeView);
+        setMessage('codeMessage', error instanceof ApiError && error.status === 404
+          ? 'No encontramos esa votación. Revisa el código.'
+          : errorEs(error, 'No pudimos abrir la votación. Intenta de nuevo.'), true);
+      }
+    }
+
+    codeForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = codeForm.querySelector<HTMLInputElement>('input[name="code"]')!;
+      const code = normalizeGroupCode(input.value);
+      if (!code) {
+        setMessage('codeMessage', 'El código tiene 10 letras y números.', true);
+        input.focus();
+        return;
+      }
+      setMessage('codeMessage', '');
+      history.replaceState(null, '', `?g=${code}`);
+      void enterRoom(code);
+    });
+
+    voteForm.addEventListener('change', () => {
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
+      if (submit && voteForm.querySelector('input[name="optionId"]:checked')) submit.disabled = false;
+    });
+
+    voteForm.addEventListener('input', (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLTextAreaElement)) return;
+      const counter = voteForm.querySelector<HTMLElement>('[data-counter]');
+      if (counter) counter.textContent = `${target.value.length} / ${target.maxLength}`;
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
+      if (submit) submit.disabled = !target.value.trim();
+    });
+
+    voteForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!activePoll || voteForm.getAttribute('aria-busy') === 'true') return;
+      const poll = activePoll;
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit')!;
+      const formData = new FormData(voteForm);
+      let path: string;
+      let body: Record<string, unknown>;
+      if (poll.kind === 'text') {
+        const text = String(formData.get('body') ?? '').trim();
+        if (!text) return;
+        path = `/api/polls/public/${encodeURIComponent(poll.code)}/answers`;
+        body = { body: text };
+      } else {
+        const optionId = formData.get('optionId');
+        if (!optionId) return;
+        path = `/api/polls/public/${encodeURIComponent(poll.code)}/votes`;
+        body = { optionId };
+      }
+
+      voteForm.setAttribute('aria-busy', 'true');
+      submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      submit.textContent = 'Enviando...';
+      setMessage('roomMessage', '');
+      try {
+        await requestJson(path, { method: 'POST', body: JSON.stringify(body) });
+        celebrate(submit);
+        await loadGroup(true);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          // Already voted from this phone, or the host just closed it.
+          await loadGroup().catch(() => undefined);
+          toast(errorEs(error, 'Esta pregunta cambió.'));
+          return;
+        }
+        voteForm.removeAttribute('aria-busy');
+        submit.disabled = false;
+        submit.removeAttribute('aria-busy');
+        submit.textContent = poll.kind === 'text' ? 'Enviar respuesta' : 'Votar';
+        setMessage('roomMessage', errorEs(error, 'No se pudo registrar. Intenta de nuevo.'), true);
+      }
+    });
+
+    const params = new URLSearchParams(location.search);
+    const initialCode = normalizeGroupCode(params.get('g') ?? params.get('group'));
+    if (initialCode) {
+      void enterRoom(initialCode);
+    } else {
+      show(codeView);
+    }
+  </script>
+</Base>
+
+<style is:global>
+  .nv-vote { padding-bottom: 3rem; }
+  .nv-shell {
+    position: relative;
+    z-index: 2;
+    width: min(100% - 2.2rem, 640px);
+    margin: 0 auto;
+  }
+  .nv-head { display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0 0; }
+  .nv-hero { padding: clamp(1.2rem, 5vh, 2.6rem) 0 clamp(1.1rem, 3vh, 1.8rem); }
+  .nv-hero .nv-eyebrow { opacity: 0.9; }
+  .nv-title {
+    margin-top: 0.6rem;
+    font-family: var(--nv-display);
+    font-weight: 900;
+    font-size: clamp(2.3rem, 9vw, 4.2rem);
+    line-height: 0.98;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .nv-title em { font-style: italic; font-weight: 400; color: var(--nv-gold); }
+
+  .nv-panel { padding: clamp(1.4rem, 5vw, 2.3rem); }
+  .nv-panel::before {
+    /* a gold ribbon tab at the top of the card */
+    content: '';
+    position: absolute;
+    top: 0;
+    left: clamp(1.4rem, 5vw, 2.3rem);
+    width: 54px;
+    height: 6px;
+    border-radius: 0 0 6px 6px;
+    background: var(--nv-gold);
+  }
+  .nv-room-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .nv-question {
+    margin: 1rem 0 0.6rem;
+    font-family: var(--nv-display);
+    font-weight: 700;
+    font-size: clamp(1.6rem, 6vw, 2.35rem);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .nv-lead { color: var(--nv-muted); line-height: 1.5; }
+
+  .nv-progress { display: flex; gap: 0.35rem; margin-bottom: 1.1rem; }
+  .nv-progress span { flex: 1; height: 5px; border-radius: 999px; background: rgba(36, 27, 27, 0.09); }
+  .nv-progress .is-done { background: var(--nv-pine); }
+  .nv-progress .is-closed { background: rgba(36, 27, 27, 0.25); }
+  .nv-progress .is-current { background: var(--nv-red); }
+
+  .nv-toast {
+    margin-bottom: 1rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--nv-radius-sm);
+    background: rgba(19, 138, 85, 0.1);
+    color: var(--nv-pine-deep);
+    font-weight: 500;
+    font-size: 0.92rem;
+  }
+
+  .nv-code-form { display: grid; gap: 0.9rem; margin-top: 1.4rem; }
+  .nv-code-input { font-family: var(--nv-mono); font-size: 1.3rem; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; }
+  .nv-code-form .nv-note { margin-top: 0; text-align: center; }
+
+  .nv-vote-form { margin-top: 1.3rem; }
+  .nv-vote-form:empty { display: none; }
+  .nv-options { display: grid; gap: 0.6rem; border: 0; }
+  .nv-option {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.85rem;
+    min-height: 3.6rem;
+    padding: 0.8rem 1rem;
+    border: 1.5px solid var(--nv-rule);
+    border-radius: var(--nv-radius-sm);
+    background: var(--nv-white);
+    cursor: pointer;
+    transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.15s var(--ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nv-option:hover { border-color: rgba(236, 0, 0, 0.45); }
+  .nv-option:active { transform: scale(0.99); }
+  .nv-option input { position: absolute; opacity: 0; pointer-events: none; }
+  .nv-option:has(input:focus-visible) { outline: 3px solid var(--nv-gold); outline-offset: 2px; }
+  .nv-option-mark {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--nv-red-soft);
+    color: var(--nv-red-deep);
+    font: 600 0.85rem/1 var(--nv-mono);
+    transition: background 0.2s var(--ease), color 0.2s var(--ease);
+  }
+  .nv-option-label { font-size: 1.05rem; font-weight: 500; line-height: 1.3; }
+  .nv-option-check { width: 1.4rem; height: 1.4rem; fill: none; stroke: var(--nv-red); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(0.6); transition: opacity 0.2s var(--ease), transform 0.25s var(--ease-expo); }
+  .nv-option:has(input:checked) { border-color: var(--nv-red); background: var(--nv-red-soft); }
+  .nv-option:has(input:checked) .nv-option-mark { background: var(--nv-red); color: var(--nv-white); }
+  .nv-option:has(input:checked) .nv-option-check { opacity: 1; transform: scale(1); }
+  .nv-submit { margin-top: 1.1rem; min-height: 3.4rem; font-size: 1.05rem; }
+
+  .nv-answer { min-height: 8rem; font-size: 1.05rem; }
+  .nv-answer-meta { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.45rem; font-size: 0.8rem; color: var(--nv-muted); }
+  .nv-answer-meta span:last-child { font-family: var(--nv-mono); }
+
+  .nv-waiting { display: inline-flex; gap: 0.35rem; }
+  .nv-waiting span { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--nv-red); animation: nv-dot 1.2s ease-in-out infinite; }
+  .nv-waiting span:nth-child(2) { background: var(--nv-gold); animation-delay: 0.15s; }
+  .nv-waiting span:nth-child(3) { background: var(--nv-pine); animation-delay: 0.3s; }
+  .nv-waiting-inline { display: flex; margin-top: 1rem; }
+  #bootView { text-align: center; }
+  #bootView .nv-lead { margin-top: 0.8rem; }
+  @keyframes nv-dot { 0%, 100% { transform: translateY(0); opacity: 0.5; } 40% { transform: translateY(-5px); opacity: 1; } }
+
+  .nv-room-results:empty { display: none; }
+  .nv-results-title { margin-top: 1.8rem; color: var(--nv-muted); }
+  .nv-result-block { padding: 1.2rem 0; border-top: 1px solid var(--nv-rule); }
+  .nv-results-title + .nv-result-block { margin-top: 0.8rem; }
+  .nv-result-head { margin-bottom: 0.9rem; }
+  .nv-result-head .nv-eyebrow { color: var(--nv-red-deep); }
+  .nv-result-head h3 { margin-top: 0.35rem; font-family: var(--nv-display); font-size: 1.25rem; line-height: 1.2; }
+  .nv-total, .nv-text-count { margin-top: 0.8rem; font-size: 0.85rem; color: var(--nv-muted); }
+
+  .nv-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.6rem 1.2rem;
+    margin-top: 1.6rem;
+    font-size: 0.78rem;
+    opacity: 0.85;
+  }
+  .nv-foot a { text-decoration: underline; text-underline-offset: 3px; }
+  .nv-noscript { position: relative; z-index: 2; text-align: center; padding: 2rem; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nv-waiting span { animation: none; opacity: 1; }
+    .nv-option, .nv-option-check { transition: none; }
+  }
+</style>
