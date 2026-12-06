@@ -7,11 +7,22 @@ import { EVENT } from '../../lib/navidad';
 import '../../styles/navidad.css';
 
 const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los resultados se revelan al cerrar cada pregunta'];
+
+// Welcome title, split per letter for the drop-in animation.
+const titleLines = [
+  { text: 'Vibe Coding', gold: false },
+  { text: 'Challenge', gold: true },
+];
+let letterIndex = 0;
+const welcomeLines = titleLines.map((line) => ({
+  gold: line.gold,
+  letters: [...line.text].map((char) => ({ char: char === ' ' ? '\u00a0' : char, i: letterIndex++ })),
+}));
 ---
 
 <Base
   title={`Votación · ${EVENT.brand} ${EVENT.name}`}
-  description="Votación en vivo del cierre de año. Escanea el QR, elige y listo."
+  description="Votación de ganadores del Vibe Coding Challenge. Escanea el QR, elige y listo."
   path="/navidad"
   assistant={false}
   lang="es"
@@ -23,16 +34,42 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
 
     <div class="nv-shell">
       <header class="nv-head">
-        <NavidadBrand />
+        <NavidadBrand showEvent={false} />
       </header>
 
-      <section class="nv-hero">
-        <p class="nv-eyebrow">Votación en vivo · {EVENT.dateLabel}</p>
-        <h1 class="nv-title" id="roomTitle">Felices <em>fiestas</em></h1>
+      <!-- Welcome: press start -->
+      <section class="nv-welcome" id="welcomeView" aria-labelledby="welcomeTitle">
+        <div class="nv-baubles" aria-hidden="true">
+          <span class="nv-bauble nv-bauble-a"></span>
+          <span class="nv-bauble nv-bauble-b"></span>
+          <span class="nv-bauble nv-bauble-c"></span>
+        </div>
+        <p class="nv-eyebrow nv-welcome-eyebrow">{EVENT.purpose} · {EVENT.dateLabel}</p>
+        <h1 class="nv-welcome-title" id="welcomeTitle" aria-label={EVENT.name}>
+          {welcomeLines.map((line) => (
+            <span class:list={['nv-welcome-line', { 'is-gold': line.gold }]} aria-hidden="true">
+              {line.letters.map((letter) => <span class="nv-letter" style={`--i:${letter.i}`}>{letter.char}</span>)}
+            </span>
+          ))}
+        </h1>
+        <p class="nv-prompt" aria-hidden="true">
+          <span class="nv-prompt-sigil">&gt;</span>
+          <span id="promptText" data-text="vota_por_los_ganadores()"></span><span class="nv-caret"></span>
+        </p>
+        <button class="nv-start" id="startButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
+          Comenzar
+        </button>
+        <p class="nv-press">Toca para votar</p>
+      </section>
+
+      <section class="nv-hero" id="heroView" hidden>
+        <p class="nv-eyebrow">{EVENT.purpose} · {EVENT.dateLabel}</p>
+        <p class="nv-title" role="heading" aria-level="1">Vibe Coding <em>Challenge</em></p>
       </section>
 
       <!-- Loading -->
-      <section class="nv-card nv-panel" id="bootView" aria-live="polite">
+      <section class="nv-card nv-panel" id="bootView" aria-live="polite" hidden>
         <div class="nv-waiting"><span></span><span></span><span></span></div>
         <p class="nv-lead">Preparando la sala...</p>
       </section>
@@ -88,6 +125,7 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
       escapeHtml,
       normalizeGroupCode,
       pollTotal,
+      prefersReducedMotion,
       requestJson,
     } from '../../lib/navidad';
 
@@ -97,7 +135,9 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
     const roomView = byId<HTMLElement>('roomView');
     const codeForm = byId<HTMLFormElement>('codeForm');
     const voteForm = byId<HTMLFormElement>('voteForm');
-    const roomTitle = byId<HTMLElement>('roomTitle');
+    const welcomeView = byId<HTMLElement>('welcomeView');
+    const heroView = byId<HTMLElement>('heroView');
+    const startButton = byId<HTMLButtonElement>('startButton');
     const roomChip = byId<HTMLElement>('roomChip');
     const roomQuestion = byId<HTMLElement>('roomQuestion');
     const roomLead = byId<HTMLElement>('roomLead');
@@ -117,6 +157,8 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
     let heartbeatTimer = 0;
     let heartbeatBusy = false;
     let toastTimer = 0;
+    let started = false;
+    let prefetch: Promise<void> | null = null;
 
     const show = (view: HTMLElement) => {
       for (const element of [bootView, codeView, roomView]) element.hidden = element !== view;
@@ -263,8 +305,6 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
     function render(justVoted = false) {
       if (!group) return;
       const polls = group.polls;
-      roomTitle.textContent = group.title;
-      document.title = `${group.title} · Votación`;
       const next = polls.find((poll) => poll.status === 'open' && !poll.voted);
       if (next) {
         renderQuestion(next, polls);
@@ -275,11 +315,11 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
       show(roomView);
     }
 
-    async function loadGroup(justVoted = false) {
+    async function loadGroup(justVoted = false, display = true) {
       const data = await requestGroup();
       group = data.group;
       stateSignature = signatureOf(group.polls);
-      render(justVoted);
+      if (display) render(justVoted);
     }
 
     function requestGroup() {
@@ -295,7 +335,7 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
     }
 
     async function heartbeat() {
-      if (!groupCode || document.hidden || heartbeatBusy) return;
+      if (!started || !groupCode || document.hidden || heartbeatBusy) return;
       heartbeatBusy = true;
       try {
         const state = await requestJson<{ polls: { id: string; status: string }[] }>(
@@ -316,7 +356,7 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && groupCode) scheduleHeartbeat(150);
+      if (!document.hidden && started && groupCode) scheduleHeartbeat(150);
     });
 
     async function enterRoom(code: string) {
@@ -326,11 +366,7 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
         await loadGroup();
         scheduleHeartbeat();
       } catch (error) {
-        groupCode = '';
-        show(codeView);
-        setMessage('codeMessage', error instanceof ApiError && error.status === 404
-          ? 'No encontramos esa votación. Revisa el código.'
-          : errorEs(error, 'No pudimos abrir la votación. Intenta de nuevo.'), true);
+        roomFailed(error);
       }
     }
 
@@ -406,13 +442,79 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
       }
     });
 
+    function roomFailed(error: unknown) {
+      groupCode = '';
+      show(codeView);
+      setMessage('codeMessage', error instanceof ApiError && error.status === 404
+        ? 'No encontramos esa votación. Revisa el código.'
+        : errorEs(error, 'No pudimos abrir la votación. Intenta de nuevo.'), true);
+    }
+
+    // Welcome screen: the room loads in the background while it plays, so
+    // "Comenzar" opens the first question straight away.
+    function start() {
+      if (started) return;
+      started = true;
+      startButton.disabled = true;
+      const enter = () => {
+        welcomeView.hidden = true;
+        heroView.hidden = false;
+        if (!groupCode) {
+          show(codeView);
+          codeForm.querySelector<HTMLInputElement>('input[name="code"]')?.focus();
+          return;
+        }
+        if (group) {
+          render();
+          scheduleHeartbeat();
+          return;
+        }
+        show(bootView);
+        (prefetch ?? loadGroup(false, false))
+          .then(() => { render(); scheduleHeartbeat(); })
+          .catch(roomFailed);
+      };
+      if (prefersReducedMotion()) {
+        enter();
+        return;
+      }
+      welcomeView.classList.add('is-leaving');
+      window.setTimeout(enter, 420);
+    }
+
+    function typePrompt() {
+      const target = byId<HTMLElement>('promptText');
+      const text = target.dataset.text ?? '';
+      if (prefersReducedMotion()) {
+        target.textContent = text;
+        return;
+      }
+      let index = 0;
+      const step = () => {
+        if (started) return;
+        index += 1;
+        target.textContent = text.slice(0, index);
+        if (index < text.length) window.setTimeout(step, 55 + Math.random() * 45);
+      };
+      window.setTimeout(step, 1500);
+    }
+
+    startButton.addEventListener('click', start);
+    document.addEventListener('keydown', (event) => {
+      if (started || (event.key !== 'Enter' && event.key !== ' ')) return;
+      if ((event.target as HTMLElement)?.closest('button, input, textarea')) return;
+      event.preventDefault();
+      start();
+    });
+
     const params = new URLSearchParams(location.search);
     const initialCode = normalizeGroupCode(params.get('g') ?? params.get('group'));
     if (initialCode) {
-      void enterRoom(initialCode);
-    } else {
-      show(codeView);
+      groupCode = initialCode;
+      prefetch = loadGroup(false, false);
+      prefetch.catch(() => { prefetch = null; });
     }
+    typePrompt();
   </script>
 </Base>
 
@@ -425,6 +527,152 @@ const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los
     margin: 0 auto;
   }
   .nv-head { display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0 0; }
+  /* ---------- Welcome / press start ---------- */
+  .nv-welcome {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100svh - 150px);
+    padding: 2rem 0 3rem;
+    text-align: center;
+    transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
+  }
+  .nv-welcome.is-leaving { opacity: 0; transform: scale(1.04); }
+  .nv-welcome-eyebrow { opacity: 0; animation: nv-fade-up 0.7s var(--ease-expo) 0.15s forwards; }
+  .nv-welcome-title {
+    display: grid;
+    margin: 1.1rem 0 1.4rem;
+    font-family: var(--nv-display);
+    font-weight: 900;
+    font-size: clamp(3.1rem, 15vw, 6.4rem);
+    line-height: 0.92;
+    letter-spacing: -0.035em;
+  }
+  .nv-welcome-line { display: block; white-space: nowrap; }
+  .nv-welcome-line.is-gold { font-style: italic; font-weight: 400; color: var(--nv-gold); }
+  .nv-letter {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(-0.9em) rotate(-8deg);
+    animation: nv-letter-drop 0.75s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation-delay: calc(0.35s + var(--i) * 45ms);
+  }
+  .nv-welcome-line.is-gold .nv-letter {
+    animation: nv-letter-drop 0.75s cubic-bezier(0.34, 1.56, 0.64, 1) forwards, nv-glint 3.2s ease-in-out infinite;
+    animation-delay: calc(0.35s + var(--i) * 45ms), calc(1.6s + var(--i) * 90ms);
+  }
+  @keyframes nv-letter-drop { to { opacity: 1; transform: none; } }
+  @keyframes nv-glint {
+    0%, 70%, 100% { text-shadow: none; }
+    80% { text-shadow: 0 0 18px rgba(255, 230, 150, 0.95); color: #fff1c2; }
+  }
+  @keyframes nv-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  .nv-prompt {
+    min-height: 1.6em;
+    margin-bottom: 2rem;
+    font-family: var(--nv-mono);
+    font-size: clamp(0.9rem, 3.6vw, 1.1rem);
+    color: rgba(255, 255, 255, 0.92);
+  }
+  .nv-prompt-sigil { color: var(--nv-gold); margin-right: 0.35rem; }
+  .nv-caret {
+    display: inline-block;
+    width: 0.6em;
+    height: 1.1em;
+    margin-left: 0.1em;
+    vertical-align: -0.2em;
+    background: var(--nv-gold);
+    animation: nv-caret 1s steps(1) infinite;
+  }
+  @keyframes nv-caret { 50% { opacity: 0; } }
+
+  .nv-start {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 4rem;
+    padding: 1rem 2.6rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--nv-gold);
+    color: var(--nv-ink);
+    font: 600 1.25rem/1 var(--nv-ui);
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    opacity: 0;
+    animation: nv-fade-up 0.7s var(--ease-expo) 1.2s forwards, nv-start-glow 2.2s ease-in-out 2s infinite;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nv-start svg { width: 1.3rem; height: 1.3rem; fill: var(--nv-red-deep); animation: nv-spin 6s linear infinite; }
+  .nv-start:hover:not(:disabled) { background: #ffd55e; }
+  .nv-start:active:not(:disabled) { transform: scale(0.97); }
+  .nv-start:disabled { cursor: default; }
+  @keyframes nv-start-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(245, 196, 67, 0.55), 0 14px 30px -14px rgba(60, 0, 0, 0.8); }
+    50% { box-shadow: 0 0 0 14px rgba(245, 196, 67, 0), 0 14px 30px -14px rgba(60, 0, 0, 0.8); }
+  }
+  @keyframes nv-spin { to { transform: rotate(360deg); } }
+  .nv-press {
+    margin-top: 1rem;
+    font-family: var(--nv-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    opacity: 0;
+    animation: nv-fade-up 0.6s var(--ease) 1.5s forwards, nv-blink 1.6s steps(1) 2.2s infinite;
+  }
+  @keyframes nv-blink { 50% { opacity: 0.25; } }
+
+  /* Hanging ornaments */
+  .nv-baubles { position: absolute; inset: -60px 0 0; pointer-events: none; }
+  .nv-bauble {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    background: rgba(40, 0, 0, 0.55);
+    transform-origin: top center;
+    animation: nv-swing 4.5s ease-in-out infinite;
+  }
+  .nv-bauble::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    transform: translate(-50%, 92%);
+    background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.85) 0 9%, transparent 10%), radial-gradient(circle at 50% 55%, var(--tone), var(--tone-deep));
+    box-shadow: 0 8px 18px -6px rgba(40, 0, 0, 0.6);
+  }
+  .nv-bauble::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: calc(var(--size) * 0.32);
+    height: calc(var(--size) * 0.2);
+    border-radius: 2px;
+    transform: translate(-50%, 60%);
+    background: #d9b04a;
+    z-index: 1;
+  }
+  .nv-bauble-a { left: 6%; height: 92px; --size: 38px; --tone: #ffd55e; --tone-deep: #c99212; animation-delay: -1s; }
+  .nv-bauble-b { right: 7%; height: 140px; --size: 46px; --tone: #23a86a; --tone-deep: #0b5a37; animation-delay: -2.6s; }
+  .nv-bauble-c { right: 24%; height: 60px; --size: 26px; --tone: #ffffff; --tone-deep: #d9d0cc; animation-delay: -0.4s; }
+  @keyframes nv-swing { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(-5deg); } }
+  @media (max-width: 480px) { .nv-bauble-c { display: none; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nv-welcome-eyebrow, .nv-letter, .nv-start, .nv-press { opacity: 1; transform: none; animation: none; }
+    .nv-welcome-line.is-gold .nv-letter { animation: none; }
+    .nv-start svg, .nv-caret, .nv-bauble { animation: none; }
+    .nv-welcome { transition: none; }
+  }
+
   .nv-hero { padding: clamp(1.2rem, 5vh, 2.6rem) 0 clamp(1.1rem, 3vh, 1.8rem); }
   .nv-hero .nv-eyebrow { opacity: 0.9; }
   .nv-title {

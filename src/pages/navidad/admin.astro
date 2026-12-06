@@ -17,7 +17,7 @@ const stageKeys = [
 
 <Base
   title={`Anfitrión · ${EVENT.brand} ${EVENT.name}`}
-  description="Panel del anfitrión para la votación del cierre de año."
+  description="Panel del anfitrión para la votación del Vibe Coding Challenge."
   path="/navidad/admin"
   assistant={false}
   lang="es"
@@ -31,6 +31,7 @@ const stageKeys = [
       <header class="nv-admin-top">
         <NavidadBrand />
         <div class="nv-admin-actions" id="topActions" hidden>
+          <span class="nv-admin-user" id="adminUser"></span>
           <button class="nv-btn nv-btn-gold nv-btn-sm" id="stageButton" type="button">Proyectar</button>
           <button class="nv-btn nv-btn-sm nv-btn-onred" id="logoutButton" type="button">Salir</button>
         </div>
@@ -43,12 +44,12 @@ const stageKeys = [
         <div class="nv-login-copy">
           <p class="nv-eyebrow">Anfitrión · {EVENT.dateLabel}</p>
           <h1>La sala es <em>tuya.</em></h1>
-          <p>Prepara las preguntas, proyecta un solo QR para las 200 personas y revela los resultados cuando quieras.</p>
+          <p>Vibe Coding Challenge: prepara las preguntas, proyecta un solo QR para toda la sala y revela a los ganadores cuando quieras.</p>
         </div>
         <form class="nv-card nv-login-card" id="loginForm">
           <label class="nv-field">
             <span>Usuario</span>
-            <input class="nv-input" name="username" type="text" autocomplete="username" value="h1sort" maxlength="128" required />
+            <input class="nv-input" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="128" required />
           </label>
           <label class="nv-field">
             <span>Contraseña</span>
@@ -56,7 +57,7 @@ const stageKeys = [
           </label>
           <button class="nv-btn nv-btn-block" type="submit">Entrar</button>
           <p class="nv-note" id="loginMessage" role="status" aria-live="polite"></p>
-          <p class="nv-login-hint">Mismas credenciales que /polls.</p>
+          <p class="nv-login-hint">Cada anfitrión entra con su propio usuario.</p>
         </form>
       </section>
 
@@ -77,7 +78,7 @@ const stageKeys = [
             <form class="nv-inline-form" id="groupForm">
               <label class="nv-field">
                 <span>Nueva votación</span>
-                <input class="nv-input" name="title" type="text" maxlength="120" placeholder="Cierre de año Data & AI" required />
+                <input class="nv-input" name="title" type="text" maxlength="120" placeholder="Vibe Coding Challenge" required />
               </label>
               <button class="nv-btn" type="submit">Crear</button>
             </form>
@@ -136,11 +137,11 @@ const stageKeys = [
             <div class="nv-composer-grid">
               <label class="nv-field">
                 <span>Pregunta</span>
-                <textarea class="nv-input" name="question" maxlength="500" placeholder="¿Cuál fue el mejor logro del equipo en 2026?" required></textarea>
+                <textarea class="nv-input" name="question" maxlength="500" placeholder="¿Qué proyecto merece el primer lugar?" required></textarea>
               </label>
               <label class="nv-field" data-kind="choice">
                 <span>Opciones, una por línea (2 a 8)</span>
-                <textarea class="nv-input" name="labels" placeholder="Lanzamiento de NOVA&#10;Agentes en producción&#10;AI Tank"></textarea>
+                <textarea class="nv-input" name="labels" placeholder="Proyecto 1&#10;Proyecto 2&#10;Proyecto 3"></textarea>
               </label>
               <label class="nv-field" data-kind="text" hidden>
                 <span>Largo máximo</span>
@@ -163,7 +164,7 @@ const stageKeys = [
       <NavidadLights />
       <header class="nv-stage-top">
         <NavidadBrand />
-        <span class="nv-stage-group" id="stageGroup"></span>
+        <span class="nv-stage-group">{EVENT.purpose}</span>
       </header>
       <div class="nv-stage-body">
         <div class="nv-stage-main" id="stageMain"></div>
@@ -201,6 +202,7 @@ const stageKeys = [
       prettyCode,
       requestJson,
       voterUrl,
+      EVENT,
     } from '../../lib/navidad';
 
     const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -276,6 +278,10 @@ const stageKeys = [
       loginView.hidden = false;
       closeStage();
       requestAnimationFrame(() => loginForm.querySelector<HTMLInputElement>('input[name="password"]')?.focus());
+    }
+
+    function setUser(username?: string) {
+      byId<HTMLElement>('adminUser').textContent = username ? `Sesión: ${username}` : '';
     }
 
     async function showDashboard() {
@@ -421,7 +427,6 @@ const stageKeys = [
       const poll = stageIndex >= 0 ? polls[stageIndex] : null;
       const url = voterUrl(location.origin, group.code);
 
-      byId<HTMLElement>('stageGroup').textContent = group.title;
       byId<HTMLElement>('stageUrl').textContent = url.replace(/^https?:\/\//, '').replace(/\?g=.*$/, '');
       byId<HTMLElement>('stageCode').textContent = prettyCode(group.code);
       byId<HTMLElement>('stagePos').textContent = poll ? `${stageIndex + 1} / ${polls.length}` : `Inicio · ${polls.length}`;
@@ -448,8 +453,8 @@ const stageKeys = [
 
       if (!poll) {
         stageMain.innerHTML = `
-          <p class="nv-stage-eyebrow">Votación en vivo</p>
-          <h1 class="nv-stage-title">Felices <em>fiestas</em></h1>
+          <p class="nv-stage-eyebrow">${EVENT.purpose}</p>
+          <h1 class="nv-stage-title">Vibe Coding<br><em>Challenge</em></h1>
           <p class="nv-stage-lead">Saca tu celular, escanea el código y deja la página abierta. Las preguntas aparecerán solas.</p>`;
         return;
       }
@@ -575,10 +580,11 @@ const stageKeys = [
       setBusy(loginForm, true);
       const formData = new FormData(loginForm);
       try {
-        await requestJson('/api/polls/auth/login', {
+        const login = await requestJson<{ username?: string }>('/api/polls/auth/login', {
           method: 'POST',
           body: JSON.stringify({ username: formData.get('username'), password: formData.get('password') }),
         });
+        setUser(login.username);
         loginForm.querySelector<HTMLInputElement>('input[name="password"]')!.value = '';
         await showDashboard();
       } catch (error) {
@@ -741,7 +747,8 @@ const stageKeys = [
 
     async function initialize() {
       try {
-        const session = await requestJson<{ authenticated: boolean }>('/api/polls/auth/session');
+        const session = await requestJson<{ authenticated: boolean; username?: string }>('/api/polls/auth/session');
+        setUser(session.username);
         if (session.authenticated) await showDashboard();
         else showLogin();
       } catch {
@@ -759,7 +766,8 @@ const stageKeys = [
   .nv-admin { padding-bottom: 4rem; }
   .nv-admin-shell { position: relative; z-index: 2; width: min(100% - 2.4rem, 1080px); margin: 0 auto; }
   .nv-admin-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.4rem 0 1.6rem; }
-  .nv-admin-actions { display: flex; gap: 0.6rem; }
+  .nv-admin-actions { display: flex; align-items: center; gap: 0.6rem; }
+  .nv-admin-user { font-family: var(--nv-mono); font-size: 0.75rem; letter-spacing: 0.06em; opacity: 0.9; margin-right: 0.3rem; }
   .nv-btn-onred { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5); }
   .nv-btn-onred:hover:not(:disabled) { background: rgba(255, 255, 255, 0.24); }
   .nv-admin-boot { text-align: center; padding: 20vh 0; opacity: 0.85; }
@@ -838,7 +846,7 @@ const stageKeys = [
   .nv-stage-eyebrow { display: inline-flex; align-items: center; gap: 0.7rem; font-family: var(--nv-mono); font-size: clamp(0.8rem, 1.2vw, 1.3rem); letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.95; }
   .nv-live-dot { width: 0.8em; height: 0.8em; border-radius: 50%; background: #3ddc8f; box-shadow: 0 0 0 0 rgba(61, 220, 143, 0.7); animation: nv-live 1.8s ease-out infinite; }
   @keyframes nv-live { 0% { box-shadow: 0 0 0 0 rgba(61, 220, 143, 0.6); } 100% { box-shadow: 0 0 0 18px rgba(61, 220, 143, 0); } }
-  .nv-stage-title { margin: 1.2rem 0; font-family: var(--nv-display); font-weight: 900; font-size: clamp(3.5rem, 10vw, 11rem); line-height: 0.9; letter-spacing: -0.04em; }
+  .nv-stage-title { margin: 1.2rem 0; font-family: var(--nv-display); font-weight: 900; font-size: clamp(3rem, 8vw, 9.5rem); line-height: 0.92; letter-spacing: -0.04em; }
   .nv-stage-title em { color: var(--nv-gold); font-weight: 400; }
   .nv-stage-question { margin: clamp(0.8rem, 2vh, 1.6rem) 0; font-family: var(--nv-display); font-weight: 700; font-size: clamp(2.2rem, 5vw, 5.4rem); line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
   .nv-stage-question.is-compact { font-size: clamp(1.6rem, 3.2vw, 3.4rem); }

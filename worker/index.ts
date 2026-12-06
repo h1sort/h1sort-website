@@ -13,6 +13,8 @@ export interface Env {
   ANTHROPIC_API_KEY: string;
   POLLS_ADMIN_PASSWORD: string;
   POLLS_ADMIN_USERNAME: string;
+  /** Optional secret: more admins as a JSON object {"username": "password"}. */
+  POLLS_EXTRA_ADMINS?: string;
   POLLS_SESSION_SECRET: string;
   ASSETS: { fetch: typeof fetch };
   DB: D1Database;
@@ -254,9 +256,8 @@ async function loginPollsAdmin(request: Request, env: Env, url: URL): Promise<Re
 
   const username = boundedRawString(body.username, 128) ?? '';
   const password = boundedRawString(body.password, 1024) ?? '';
-  const usernameMatches = await timingSafeTextEqual(username, env.POLLS_ADMIN_USERNAME);
-  const passwordMatches = await timingSafeTextEqual(password, env.POLLS_ADMIN_PASSWORD);
-  if (!(usernameMatches && passwordMatches) || !username || !password) {
+  const account = await matchAdminAccount(env, username, password);
+  if (!account || !username || !password) {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO poll_auth_attempts (id, identifier_hash, attempted_at) VALUES (?1, ?2, ?3)`,
@@ -271,9 +272,9 @@ async function loginPollsAdmin(request: Request, env: Env, url: URL): Promise<Re
     .bind(identifierHash)
     .run();
   const expiresAt = Math.floor(Date.now() / 1000) + ADMIN_SESSION_SECONDS;
-  const token = await createAdminSessionToken(env, expiresAt);
+  const token = await createAdminSessionToken(env, account.username, expiresAt);
   return json(
-    { authenticated: true, expiresAt },
+    { authenticated: true, expiresAt, username: account.username },
     200,
     { 'set-cookie': serializeCookie(adminCookieName(url), token, ADMIN_SESSION_SECONDS, url) },
   );
@@ -290,8 +291,8 @@ function logoutPollsAdmin(request: Request, url: URL): Response {
 }
 
 async function getPollsAdminSession(request: Request, env: Env, url: URL): Promise<Response> {
-  const authenticated = await hasValidAdminSession(request, env, url);
-  return json({ authenticated }, 200);
+  const username = await adminSessionUser(request, env, url);
+  return json(username ? { authenticated: true, username } : { authenticated: false }, 200);
 }
 
 async function getAdminGroups(request: Request, env: Env, url: URL): Promise<Response> {
@@ -994,34 +995,102 @@ export async function requireAdmin(request: Request, env: Env, url: URL): Promis
 }
 
 async function hasValidAdminSession(request: Request, env: Env, url: URL): Promise<boolean> {
-  if (!adminAuthConfigured(env)) return false;
-  const token = getCookie(request, adminCookieName(url));
-  if (!token) return false;
-  const parts = token.split('.');
-  if (parts.length !== 4 || parts[0] !== 'v1') return false;
-  const expiresText = parts[1];
-  const nonce = parts[2];
-  const suppliedSignature = decodeBase64Url(parts[3]);
-  if (!/^\d{10}$/.test(expiresText) || !/^[A-Za-z0-9_-]{43}$/.test(nonce) || !suppliedSignature) {
-    return false;
-  }
-
-  const expiresAt = Number(expiresText);
-  const now = Math.floor(Date.now() / 1000);
-  if (expiresAt <= now || expiresAt > now + ADMIN_SESSION_SECONDS + 60) return false;
-  const message = adminSessionMessage(env.POLLS_ADMIN_USERNAME, expiresText, nonce);
-  const expectedSignature = await hmac(env.POLLS_SESSION_SECRET, message);
-  return timingSafeBytesEqual(suppliedSignature, expectedSignature);
+  return (await adminSessionUser(request, env, url)) !== null;
 }
 
-async function createAdminSessionToken(env: Env, expiresAt: number): Promise<string> {
+// Admin accounts: the primary POLLS_ADMIN_USERNAME / POLLS_ADMIN_PASSWORD pair
+// plus any in the optional POLLS_EXTRA_ADMINS secret, a JSON object of
+// {"username": "password"}. Usernames are matched case-insensitively.
+interface AdminAccount {
+  username: string;
+  password: string;
+}
+
+function adminAccounts(env: Env): AdminAccount[] {
+  const accounts: AdminAccount[] = [
+    { username: env.POLLS_ADMIN_USERNAME, password: env.POLLS_ADMIN_PASSWORD },
+  ];
+  if (typeof env.POLLS_EXTRA_ADMINS !== 'string' || !env.POLLS_EXTRA_ADMINS.trim()) return accounts;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(env.POLLS_EXTRA_ADMINS);
+  } catch {
+    console.error('POLLS_EXTRA_ADMINS is not valid JSON; extra admins disabled');
+    return accounts;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return accounts;
+  const seen = new Set(accounts.map((account) => account.username.toLowerCase()));
+  for (const [username, password] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof password !== 'string' || !password || password.length > 1024) continue;
+    if (!username || username.length > 128 || seen.has(username.toLowerCase())) continue;
+    seen.add(username.toLowerCase());
+    accounts.push({ username, password });
+  }
+  return accounts;
+}
+
+async function matchAdminAccount(env: Env, username: string, password: string): Promise<AdminAccount | null> {
+  // Compare against every account, without stopping early, so timing does
+  // not reveal which usernames exist.
+  let match: AdminAccount | null = null;
+  for (const account of adminAccounts(env)) {
+    const [usernameMatches, passwordMatches] = await Promise.all([
+      timingSafeTextEqual(username.toLowerCase(), account.username.toLowerCase()),
+      timingSafeTextEqual(password, account.password),
+    ]);
+    if (usernameMatches && passwordMatches && !match) match = account;
+  }
+  return match;
+}
+
+// Session cookie: v2.<base64url username>.<expires>.<nonce>.<hmac>. The
+// username must still be a configured admin, so dropping someone from
+// POLLS_EXTRA_ADMINS ends their sessions. v1 cookies (primary admin, issued
+// before multi-admin support) stay valid until they expire.
+async function adminSessionUser(request: Request, env: Env, url: URL): Promise<string | null> {
+  if (!adminAuthConfigured(env)) return null;
+  const token = getCookie(request, adminCookieName(url));
+  if (!token) return null;
+  const parts = token.split('.');
+
+  let username: string;
+  let expiresText: string;
+  let nonce: string;
+  let signatureText: string;
+  if (parts.length === 4 && parts[0] === 'v1') {
+    username = env.POLLS_ADMIN_USERNAME;
+    [, expiresText, nonce, signatureText] = parts;
+  } else if (parts.length === 5 && parts[0] === 'v2') {
+    const usernameBytes = decodeBase64Url(parts[1]);
+    if (!usernameBytes) return null;
+    const claimed = new TextDecoder().decode(usernameBytes);
+    const account = adminAccounts(env).find((candidate) => candidate.username === claimed);
+    if (!account) return null;
+    username = account.username;
+    [, , expiresText, nonce, signatureText] = parts;
+  } else {
+    return null;
+  }
+
+  const suppliedSignature = decodeBase64Url(signatureText);
+  if (!/^\d{10}$/.test(expiresText) || !/^[A-Za-z0-9_-]{43}$/.test(nonce) || !suppliedSignature) {
+    return null;
+  }
+  const expiresAt = Number(expiresText);
+  const now = Math.floor(Date.now() / 1000);
+  if (expiresAt <= now || expiresAt > now + ADMIN_SESSION_SECONDS + 60) return null;
+  const expectedSignature = await hmac(env.POLLS_SESSION_SECRET, adminSessionMessage(username, expiresText, nonce));
+  return timingSafeBytesEqual(suppliedSignature, expectedSignature) ? username : null;
+}
+
+async function createAdminSessionToken(env: Env, username: string, expiresAt: number): Promise<string> {
   const expiresText = String(expiresAt);
   const nonce = randomToken(32);
   const signature = await hmac(
     env.POLLS_SESSION_SECRET,
-    adminSessionMessage(env.POLLS_ADMIN_USERNAME, expiresText, nonce),
+    adminSessionMessage(username, expiresText, nonce),
   );
-  return `v1.${expiresText}.${nonce}.${encodeBase64Url(signature)}`;
+  return `v2.${encodeBase64Url(TEXT_ENCODER.encode(username))}.${expiresText}.${nonce}.${encodeBase64Url(signature)}`;
 }
 
 function adminSessionMessage(username: string, expiresText: string, nonce: string): string {

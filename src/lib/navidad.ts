@@ -1,4 +1,4 @@
-// Shared client code for the Santander end-of-year voting room
+// Shared client code for the Santander Vibe Coding Challenge voting room
 // (/navidad/ voter view and /navidad/admin/ host + projector view).
 //
 // /navidad/ is a themed front end over the existing polls API in
@@ -20,7 +20,9 @@
 
 export const EVENT = {
   brand: 'Santander',
-  name: 'Cierre de año 2026',
+  /** What the room votes on. Shown on every screen instead of the group title. */
+  name: 'Vibe Coding Challenge',
+  purpose: 'Votación de ganadores',
   dateLabel: '10 · dic · 2026',
   path: '/navidad/',
 } as const;
