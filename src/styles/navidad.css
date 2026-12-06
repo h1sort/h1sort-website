@@ -272,3 +272,9 @@ textarea.nv-input { min-height: 7.5rem; resize: vertical; }
   .nv-chip-open::before { animation: none; }
   .nv-track > span { transition: none; }
 }
+
+/* Narrow phones: the logo alone; the hero already carries the event + date. */
+@media (max-width: 379px) {
+  .nv-vote .nv-brand-divider,
+  .nv-vote .nv-brand-event { display: none; }
+}
