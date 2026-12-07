@@ -5,8 +5,10 @@
 // downloads never pay again. The OpenRouter key is a Worker secret and never
 // reaches client code.
 //
+//   GET    /api/audiobook/voices                      voices the picker offers
+//   GET    /api/audiobook/voices/preview?model=&voice= short sample (cached in R2)
 //   GET    /api/audiobook/books                       library
-//   POST   /api/audiobook/books        {title?, text} create (no audio yet)
+//   POST   /api/audiobook/books  {title?, text, model?, voice?} create (no audio yet)
 //   GET    /api/audiobook/books/:id                   book + chunk list
 //   DELETE /api/audiobook/books/:id                   delete book + audio
 //   GET    /api/audiobook/books/:id/chunks/:n         chunk mp3 (generates on first call)
@@ -51,6 +53,32 @@ const FIRST_CHUNK_CHARS = 450; // short first chunk so playback starts fast
 const CHUNK_CHARS = 1_400;
 const BOOK_ID_RE = /^[0-9a-f-]{36}$/;
 const inflight = new Map<string, Promise<ArrayBuffer>>();
+const PREVIEW_TEXT = 'It was a bright cold day in April, and the clocks were striking thirteen. This is how I will read your texts.';
+
+// Voices offered by the picker. Only models that return mp3 are listed, so a
+// book's parts can be joined into one download. Voice ids come from
+// GET https://openrouter.ai/api/v1/audio/speech/models/<model>.
+interface VoiceOption { model: string; voice: string; label: string; group: string }
+const voxtral = (voice: string, label: string, group: string): VoiceOption =>
+  ({ model: 'mistralai/voxtral-mini-tts-2603', voice, label, group });
+const eleven = (voice: string): VoiceOption => ({
+  model: 'elevenlabs/eleven-v3',
+  voice,
+  label: `${voice[0].toUpperCase()}${voice.slice(1)}`,
+  group: 'ElevenLabs v3',
+});
+export const VOICES: VoiceOption[] = [
+  ...['neutral', 'confident', 'cheerful', 'happy', 'excited', 'sad'].map((mood) =>
+    voxtral(`en_paul_${mood}`, `Paul (US) · ${mood}`, 'Voxtral · Paul')),
+  ...['neutral', 'confident', 'curious', 'cheerful', 'excited', 'sad'].map((mood) =>
+    voxtral(`gb_oliver_${mood}`, `Oliver (UK) · ${mood}`, 'Voxtral · Oliver')),
+  ...['neutral', 'confident', 'curious', 'sad'].map((mood) =>
+    voxtral(`gb_jane_${mood}`, `Jane (UK) · ${mood}`, 'Voxtral · Jane')),
+  ...['george', 'alice', 'daniel', 'lily', 'sarah', 'brian', 'adam', 'bill', 'chris', 'eric', 'jessica',
+    'laura', 'liam', 'matilda', 'will', 'roger', 'river', 'bella', 'callum', 'charlie', 'harry'].map(eleven),
+];
+const findVoice = (model: unknown, voice: unknown) =>
+  VOICES.find((option) => option.model === model && option.voice === voice);
 
 class TtsError extends Error {
   constructor(readonly status: number, message: string) {
@@ -63,6 +91,17 @@ export async function handleAudiobookApi(request: Request, env: AudiobookEnv, ur
   if (authError) return authError;
   const method = request.method;
   const path = url.pathname.replace(/\/+$/, '');
+
+  if (path === '/api/audiobook/voices') {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    const model = env.AUDIOBOOK_MODEL?.trim() || DEFAULT_MODEL;
+    const voice = env.AUDIOBOOK_VOICE?.trim() || DEFAULT_VOICE;
+    return json({ voices: VOICES, default: { model, voice } }, 200);
+  }
+  if (path === '/api/audiobook/voices/preview') {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    return getPreview(env, url);
+  }
 
   if (path === '/api/audiobook/books') {
     if (method === 'GET') return listBooks(env);
@@ -104,7 +143,7 @@ export async function handleAudiobookApi(request: Request, env: AudiobookEnv, ur
 
 async function listBooks(env: AudiobookEnv): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT b.id, b.title, b.char_count, b.chunk_count, b.created_at,
+    `SELECT b.id, b.title, b.model, b.voice, b.char_count, b.chunk_count, b.created_at,
             COUNT(c.bytes) AS ready_count,
             SUM(c.duration) AS known_seconds,
             COUNT(c.duration) AS known_count
@@ -138,8 +177,14 @@ async function createBook(request: Request, env: AudiobookEnv, url: URL): Promis
 
   const chunks = splitIntoChunks(text);
   const id = crypto.randomUUID();
-  const model = env.AUDIOBOOK_MODEL?.trim() || DEFAULT_MODEL;
-  const voice = env.AUDIOBOOK_VOICE?.trim() || DEFAULT_VOICE;
+  let model = env.AUDIOBOOK_MODEL?.trim() || DEFAULT_MODEL;
+  let voice = env.AUDIOBOOK_VOICE?.trim() || DEFAULT_VOICE;
+  if (body.model !== undefined || body.voice !== undefined) {
+    const chosen = findVoice(body.model, body.voice);
+    if (!chosen) return json({ error: 'unknown voice' }, 400);
+    model = chosen.model;
+    voice = chosen.voice;
+  }
 
   const statements = [
     env.DB.prepare(
@@ -219,6 +264,23 @@ async function getChunkAudio(env: AudiobookEnv, id: string, idx: number): Promis
   }
   try {
     const audio = await pending;
+    return audioResponse(audio, audio.byteLength);
+  } catch (error) {
+    if (error instanceof TtsError) return json({ error: error.message }, error.status);
+    throw error;
+  }
+}
+
+async function getPreview(env: AudiobookEnv, url: URL): Promise<Response> {
+  if (!env.AUDIOBOOK) return json({ error: 'audio storage is not configured' }, 503);
+  const option = findVoice(url.searchParams.get('model'), url.searchParams.get('voice'));
+  if (!option) return json({ error: 'unknown voice' }, 400);
+  const key = `previews/${option.model.replace('/', '__')}/${option.voice}.mp3`;
+  const stored = await env.AUDIOBOOK.get(key);
+  if (stored) return audioResponse(stored.body, stored.size);
+  try {
+    const audio = await synthesize(env, PREVIEW_TEXT, option.model, option.voice);
+    await env.AUDIOBOOK.put(key, audio, { httpMetadata: { contentType: 'audio/mpeg' } });
     return audioResponse(audio, audio.byteLength);
   } catch (error) {
     if (error instanceof TtsError) return json({ error: error.message }, error.status);
