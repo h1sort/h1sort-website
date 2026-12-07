@@ -69,6 +69,7 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
           <span class="index-number" id="partLabel"></span>
         </div>
         <h2 id="playerTitle"></h2>
+        <p class="player-voice" id="playerVoice"></p>
 
         <div class="timeline">
           <div class="track" aria-hidden="true">
@@ -121,6 +122,13 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
             <span>Title (optional)</span>
             <input name="title" type="text" maxlength="160" placeholder="Taken from the first line if empty" />
           </label>
+          <div class="voice-row">
+            <label>
+              <span>Voice</span>
+              <select name="voice" id="voiceSelect"></select>
+            </label>
+            <button class="action" type="button" id="previewButton">Preview</button>
+          </div>
           <label>
             <span>Text</span>
             <textarea name="text" id="textInput" rows="12" maxlength="200000" required placeholder="Paste an article, a chapter, notes..."></textarea>
@@ -148,9 +156,10 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
   <script>
     interface Chunk { idx: number; text: string; chars: number; ready: boolean; duration: number | null }
-    interface Book { id: string; title: string; char_count: number; chunk_count: number; created_at: string; chunks: Chunk[] }
+    interface VoiceOption { model: string; voice: string; label: string; group: string }
+    interface Book { id: string; title: string; model: string; voice: string; char_count: number; chunk_count: number; created_at: string; chunks: Chunk[] }
     interface LibraryBook {
-      id: string; title: string; char_count: number; chunk_count: number; created_at: string;
+      id: string; title: string; model: string; voice: string; char_count: number; chunk_count: number; created_at: string;
       ready_count: number; known_seconds: number | null; known_count: number;
     }
 
@@ -158,6 +167,12 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
     // part's real length is known.
     const CHARS_PER_SECOND = 15;
     const API = '/api/audiobook';
+    let voices: VoiceOption[] = [];
+    const voiceKey = (option: { model: string; voice: string }) => `${option.model}|${option.voice}`;
+    const voiceLabel = (model: string, voice: string) => {
+      const option = voices.find((entry) => entry.model === model && entry.voice === voice);
+      return option ? `${option.group.split(' · ')[0]} · ${option.label}` : voice;
+    };
 
     class ApiError extends Error {
       constructor(readonly status: number, message: string) { super(message); }
@@ -427,6 +442,7 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
       wantPlaying = autoplay;
       byId('player').hidden = false;
       byId('playerTitle').textContent = book.title;
+      byId('playerVoice').textContent = voiceLabel(book.model, book.voice);
       store.set('audiobook:last', book.id);
       if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = new MediaMetadata({ title: book.title, artist: 'h1sort audiobook' });
@@ -503,7 +519,7 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
         return `<li class="book" data-id="${item.id}">
           <button class="book-open" type="button" data-action="open">
             <span class="book-title">${escapeHtml(item.title)}</span>
-            <span class="book-meta">${length} · ${ready} · ${date}</span>
+            <span class="book-meta">${length} · ${escapeHtml(voiceLabel(item.model, item.voice))} · ${ready} · ${date}</span>
           </button>
           <button class="book-delete" type="button" data-action="delete" aria-label="Delete ${escapeHtml(item.title)}">×</button>
         </li>`;
@@ -541,6 +557,73 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
       }
     });
 
+    // ---------------------------------------------------------------- voices
+    const voiceSelect = byId<HTMLSelectElement>('voiceSelect');
+    const previewButton = byId<HTMLButtonElement>('previewButton');
+    const previewAudio = new Audio();
+
+    function selectedVoice() {
+      const option = voices.find((entry) => voiceKey(entry) === voiceSelect.value);
+      return option ? { model: option.model, voice: option.voice } : {};
+    }
+
+    async function loadVoices() {
+      let data: { voices: VoiceOption[]; default: { model: string; voice: string } };
+      try {
+        data = await requestJson(`${API}/voices`);
+      } catch {
+        return;
+      }
+      voices = data.voices;
+      const groups = new Map<string, VoiceOption[]>();
+      for (const option of voices) groups.set(option.group, [...(groups.get(option.group) ?? []), option]);
+      voiceSelect.innerHTML = [...groups].map(([group, options]) =>
+        `<optgroup label="${escapeHtml(group)}">${options.map((option) =>
+          `<option value="${escapeHtml(voiceKey(option))}">${escapeHtml(option.label)}</option>`).join('')}</optgroup>`,
+      ).join('');
+      const saved = store.get('audiobook:voice');
+      const wanted = saved && voices.some((option) => voiceKey(option) === saved) ? saved : voiceKey(data.default);
+      if (voices.some((option) => voiceKey(option) === wanted)) voiceSelect.value = wanted;
+    }
+
+    voiceSelect.addEventListener('change', () => {
+      store.set('audiobook:voice', voiceSelect.value);
+      previewAudio.pause();
+      previewButton.textContent = 'Preview';
+    });
+
+    previewButton.addEventListener('click', async () => {
+      if (!previewAudio.paused) {
+        previewAudio.pause();
+        previewButton.textContent = 'Preview';
+        return;
+      }
+      const choice = selectedVoice();
+      if (!('model' in choice)) return;
+      if (wantPlaying) togglePlay();
+      previewButton.disabled = true;
+      previewButton.textContent = 'Loading...';
+      setMessage('newMessage', '');
+      try {
+        const query = new URLSearchParams(choice as Record<string, string>);
+        const response = await fetch(`${API}/voices/preview?${query}`, { credentials: 'same-origin' });
+        if (!response.ok) {
+          const message = ((await response.json().catch(() => ({}))) as { error?: string }).error;
+          throw new Error(message ?? 'Preview failed');
+        }
+        if (previewAudio.src) URL.revokeObjectURL(previewAudio.src);
+        previewAudio.src = URL.createObjectURL(await response.blob());
+        await previewAudio.play();
+        previewButton.textContent = 'Stop';
+      } catch (error) {
+        previewButton.textContent = 'Preview';
+        setMessage('newMessage', error instanceof Error ? error.message : 'Preview failed', true);
+      } finally {
+        previewButton.disabled = false;
+      }
+    });
+    previewAudio.addEventListener('ended', () => { previewButton.textContent = 'Preview'; });
+
     // ----------------------------------------------------------------- forms
     const newForm = byId<HTMLFormElement>('newForm');
     const textInput = byId<HTMLTextAreaElement>('textInput');
@@ -561,9 +644,11 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
       try {
         const data = await requestJson<{ book: Book }>(`${API}/books`, {
           method: 'POST',
-          body: JSON.stringify({ title: form.get('title'), text: form.get('text') }),
+          body: JSON.stringify({ title: form.get('title'), text: form.get('text'), ...selectedVoice() }),
         });
+        const keep = voiceSelect.value;
         newForm.reset();
+        voiceSelect.value = keep;
         textInput.dispatchEvent(new Event('input'));
         setMessage('newMessage', '');
         await loadLibrary();
@@ -663,6 +748,7 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
     async function enterApp() {
       show('app');
       setSpeed(speed);
+      await loadVoices();
       await loadLibrary();
       const last = store.get('audiobook:last');
       if (last && library.some((item) => item.id === last)) openBook(last, false);
@@ -775,6 +861,27 @@ const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
   }
   .ab-page input:focus,
   .ab-page textarea:focus { outline: none; border-color: var(--ink); box-shadow: 3px 3px 0 var(--acid-deep); }
+  .ab-page select {
+    width: 100%;
+    border: 1px solid var(--rule);
+    border-radius: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    padding: 0.8rem 0.95rem;
+  }
+  .ab-page select:focus { outline: none; border-color: var(--ink); box-shadow: 3px 3px 0 var(--acid-deep); }
+  .ab-page .voice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.8rem; align-items: end; margin-bottom: 1.1rem; }
+  .ab-page .voice-row label { margin-bottom: 0; }
+  .ab-page .voice-row .action { min-width: 7rem; min-height: 3.1rem; }
+  .ab-page .player-voice {
+    margin: -1rem 0 1.4rem;
+    font-family: var(--font-mono);
+    font-size: var(--label-size);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
   .ab-page textarea { min-height: 16rem; resize: vertical; line-height: 1.5; }
   .ab-page .action {
     display: inline-flex;
