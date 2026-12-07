@@ -8,13 +8,13 @@
 //   Voter (no login):
 //     GET  /api/polls/public/groups/:code          -> { group: PollGroup }  (counts only on closed questions)
 //     GET  /api/polls/public/groups/:code/state    -> { polls: {id, status}[] }  (cheap heartbeat)
-//     POST /api/polls/public/:pollCode/votes   {optionId}  -> 201 | 409 already voted / not open
+//     POST /api/polls/public/:pollCode/votes   {optionId} | {optionIds} (ranked, 1st first)  -> 201 | 409 already voted / not open
 //     POST /api/polls/public/:pollCode/answers {body}      -> 201 | 409
 //   Host (polls admin session):
 //     POST /api/polls/auth/login {username, password} · POST /api/polls/auth/logout · GET /api/polls/auth/session
 //     GET  /api/polls/admin/groups                  -> { groups: PollGroup[] }  (newest first, live counts)
 //     POST /api/polls/admin/groups {title}
-//     POST /api/polls/admin/groups/:id/polls {question, kind, labels? | maxLength?}
+//     POST /api/polls/admin/groups/:id/polls {question, kind, labels? + rankSize? | maxLength?}
 //     PATCH /api/polls/admin/groups/:id {status: 'open' | 'closed'}
 //     PATCH /api/polls/admin/polls/:id  {status?, question?, options?: {id, label}[]}  (renames keep votes)
 
@@ -34,7 +34,10 @@ export interface PollOption {
   id: string;
   label: string;
   position: number;
+  /** Ballots with this option first (single choice: plain votes). */
   count?: number;
+  /** Ranked questions: N + 1 - place points summed over ballots. */
+  points?: number;
 }
 
 export interface Poll {
@@ -46,6 +49,8 @@ export interface Poll {
   status: PollStatus;
   kind: PollKind;
   maxLength: number | null;
+  /** 1 = pick one; N > 1 = ranked ballot of N places (top 3: 3/2/1 points). */
+  rankSize?: number;
   openedAt: string | null;
   closedAt: string | null;
   createdAt?: string;
@@ -98,6 +103,8 @@ const ERRORS_ES: Record<string, string> = {
   'already voted': 'Ya habías votado en esta pregunta.',
   'already answered': 'Ya habías respondido esta pregunta.',
   'invalid option': 'Elige una opción.',
+  'invalid ranking': 'Elige tus lugares sin repetir proyecto.',
+  'rank size must be between 1 and the number of options': 'Los lugares no pueden ser más que las opciones.',
   'invalid answer': 'Escribe una respuesta.',
   'invalid title': 'Escribe un título.',
   'invalid question': 'Escribe la pregunta.',
@@ -145,6 +152,35 @@ export function pollTotal(poll: Poll): number {
   if (poll.kind === 'text') return poll.responseCount ?? 0;
   return poll.total ?? poll.options.reduce((sum, option) => sum + (option.count ?? 0), 0);
 }
+
+export const isRanked = (poll: Poll) => poll.kind === 'choice' && (poll.rankSize ?? 1) > 1;
+
+export interface RankedRow extends PollOption {
+  place: number;
+  points: number;
+  first: number;
+  percent: number;
+  finalist: boolean;
+}
+
+/** Ranked results: by points, then 1st places, then option order. The top
+ * rankSize rows are the finalists; bars are relative to the leader. */
+export function rankedRows(poll: Poll): RankedRow[] {
+  const rows = poll.options
+    .map((option) => ({ ...option, points: option.points ?? 0, first: option.count ?? 0 }))
+    .sort((left, right) => right.points - left.points || right.first - left.first || left.position - right.position);
+  const top = Math.max(0, ...rows.map((row) => row.points));
+  const size = poll.rankSize ?? 1;
+  return rows.map((row, index) => ({
+    ...row,
+    place: index + 1,
+    percent: top ? Math.round(row.points / top * 100) : 0,
+    finalist: top > 0 && row.points > 0 && index < size,
+  }));
+}
+
+export const placeLabel = (place: number) => `${place}º`;
+export const pts = (points: number) => `${points} ${points === 1 ? 'pt' : 'pts'}`;
 
 export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;

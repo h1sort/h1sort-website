@@ -143,6 +143,16 @@ const stageKeys = [
                 <span>Opciones, una por línea (2 a 8)</span>
                 <textarea class="nv-input" name="labels" placeholder="Proyecto 1&#10;Proyecto 2&#10;Proyecto 3"></textarea>
               </label>
+              <label class="nv-field" data-kind="choice">
+                <span>Votos por persona</span>
+                <select class="nv-input" name="rankSize">
+                  <option value="1" selected>Una opción</option>
+                  <option value="2">Ranking top 2 (2 / 1 pts)</option>
+                  <option value="3">Ranking top 3 (3 / 2 / 1 pts)</option>
+                  <option value="4">Ranking top 4 (4 / 3 / 2 / 1 pts)</option>
+                  <option value="5">Ranking top 5</option>
+                </select>
+              </label>
               <label class="nv-field" data-kind="text" hidden>
                 <span>Largo máximo</span>
                 <input class="nv-input" name="maxLength" type="number" min="1" max="500" value="140" />
@@ -197,7 +207,11 @@ const stageKeys = [
       type PollStatus,
       errorEs,
       escapeHtml,
+      isRanked,
+      placeLabel,
+      pts,
       pollTotal,
+      rankedRows,
       prefersReducedMotion,
       prettyCode,
       requestJson,
@@ -369,6 +383,7 @@ const stageKeys = [
               <span class="nv-poll-index">${String(index + 1).padStart(2, '0')}</span>
               <span class="nv-chip nv-chip-${poll.status}">${statusText[poll.status]}</span>
               ${poll.kind === 'text' ? '<span class="nv-chip nv-chip-draft">Texto libre</span>' : ''}
+              ${isRanked(poll) ? `<span class="nv-chip nv-chip-draft">Ranking top ${poll.rankSize}</span>` : ''}
               <span class="nv-poll-count"><strong>${total}</strong> ${unit}</span>
             </div>
             <h3>${escapeHtml(poll.question)}</h3>
@@ -427,6 +442,16 @@ const stageKeys = [
     }
 
     function adminBars(poll: Poll) {
+      if (isRanked(poll)) {
+        return `
+          <div class="nv-results">
+            ${rankedRows(poll).map((row) => `
+              <div class="nv-result${poll.status === 'closed' && row.finalist ? ' is-winner' : ''}">
+                <div class="nv-result-copy"><span>${placeLabel(row.place)} · ${escapeHtml(row.label)}</span><strong>${pts(row.points)} · ${row.first} 1º</strong></div>
+                <div class="nv-track"><span style="width:${row.percent}%"></span></div>
+              </div>`).join('')}
+          </div>`;
+      }
       const total = pollTotal(poll);
       const top = Math.max(0, ...poll.options.map((option) => option.count ?? 0));
       return `
@@ -520,6 +545,7 @@ const stageKeys = [
         stageMain.innerHTML = `
           <p class="nv-stage-eyebrow"><span class="nv-live-dot"></span>${position} · Votación abierta</p>
           <h1 class="nv-stage-question">${escapeHtml(poll.question)}</h1>
+          ${isRanked(poll) ? rankHint(poll.rankSize ?? 1) : ''}
           ${poll.kind === 'choice' ? `
             <ul class="nv-stage-options">
               ${poll.options.map((option, index) => `<li><span>${LETTERS[index] ?? index + 1}</span>${escapeHtml(option.label)}</li>`).join('')}
@@ -537,6 +563,29 @@ const stageKeys = [
           <h1 class="nv-stage-question">${escapeHtml(poll.question)}</h1>
           <p class="nv-stage-counter"><strong>${total}</strong> ${total === 1 ? 'respuesta' : 'respuestas'}</p>
           <p class="nv-stage-lead">Gracias. Las respuestas son anónimas.</p>`;
+        return;
+      }
+      if (isRanked(poll)) {
+        const star = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
+        stageMain.innerHTML = `
+          <p class="nv-stage-eyebrow">${position} · Finalistas</p>
+          <h1 class="nv-stage-question is-compact">${escapeHtml(poll.question)}</h1>
+          <div class="nv-stage-results">
+            ${rankedRows(poll).map((row, index) => `
+              <div class="nv-stage-bar${row.finalist ? ' is-winner' : ''}" style="--delay:${index * 140}ms">
+                <div class="nv-stage-bar-copy">
+                  <span>${row.finalist ? star : ''}${placeLabel(row.place)} · ${escapeHtml(row.label)}</span>
+                  <strong>${row.points}</strong>
+                </div>
+                <div class="nv-stage-track"><span data-width="${row.percent}"></span></div>
+                <small>${pts(row.points)} · ${row.first} ${row.first === 1 ? 'primer lugar' : 'primeros lugares'}</small>
+              </div>`).join('')}
+          </div>
+          <p class="nv-stage-total">${total} ${total === 1 ? 'voto' : 'votos'} · 1º = ${poll.rankSize} pts</p>`;
+        const rankedBars = stageMain.querySelectorAll<HTMLElement>('[data-width]');
+        const fillRanked = () => rankedBars.forEach((bar) => { bar.style.width = `${bar.dataset.width}%`; });
+        if (prefersReducedMotion()) fillRanked();
+        else requestAnimationFrame(() => requestAnimationFrame(fillRanked));
         return;
       }
       const top = Math.max(0, ...poll.options.map((option) => option.count ?? 0));
@@ -565,6 +614,10 @@ const stageKeys = [
       const fill = () => bars.forEach((bar) => { bar.style.width = `${bar.dataset.width}%`; });
       if (prefersReducedMotion()) fill();
       else requestAnimationFrame(() => requestAnimationFrame(fill));
+    }
+
+    function rankHint(size: number) {
+      return `<p class="nv-stage-lead">Elige tu top ${size} en orden: 1º = ${size} pts, 2º = ${size - 1}${size > 2 ? `, ${size}º = 1` : ''}.</p>`;
     }
 
     function updateStageNumbers(poll: Poll) {
@@ -683,7 +736,7 @@ const stageKeys = [
 
     const updateKindFields = () => {
       const isText = pollForm.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value === 'text';
-      pollForm.querySelector<HTMLElement>('[data-kind="choice"]')!.hidden = isText;
+      pollForm.querySelectorAll<HTMLElement>('[data-kind="choice"]').forEach((field) => { field.hidden = isText; });
       pollForm.querySelector<HTMLElement>('[data-kind="text"]')!.hidden = !isText;
     };
     pollForm.addEventListener('change', (event) => {
@@ -702,6 +755,7 @@ const stageKeys = [
         payload.maxLength = Number(formData.get('maxLength'));
       } else {
         payload.labels = String(formData.get('labels') ?? '').split(/\r?\n/).map((label) => label.trim()).filter(Boolean);
+        payload.rankSize = Number(formData.get('rankSize') ?? 1);
       }
       setBusy(pollForm, true);
       try {
