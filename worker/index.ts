@@ -8,6 +8,7 @@
 // secret and never reaches client code.
 import { SITE_CONTEXT } from './site-context';
 import { handleTankApi, handleTankLink } from './tank';
+import { handleAudiobookApi, type R2Bucket } from './audiobook';
 
 export interface Env {
   ANTHROPIC_API_KEY: string;
@@ -18,6 +19,12 @@ export interface Env {
   POLLS_SESSION_SECRET: string;
   ASSETS: { fetch: typeof fetch };
   DB: D1Database;
+  /** Audiobook: R2 bucket for generated audio, OpenRouter key and TTS defaults. */
+  AUDIOBOOK?: R2Bucket;
+  OPENROUTER_API_KEY?: string;
+  AUDIOBOOK_MODEL?: string;
+  AUDIOBOOK_VOICE?: string;
+  OPENROUTER_BASE_URL?: string;
 }
 
 // Minimal D1 surface for this Worker, without a broad Worker types dependency.
@@ -121,6 +128,14 @@ export default {
         return await handleTankApi(request, env, url);
       } catch (error) {
         console.error('tank request failed', error instanceof Error ? error.name : 'unknown error');
+        return json({ error: 'internal error' }, 500);
+      }
+    }
+    if (url.pathname.startsWith('/api/audiobook/')) {
+      try {
+        return await handleAudiobookApi(request, env, url);
+      } catch (error) {
+        console.error('audiobook request failed', error instanceof Error ? error.message : 'unknown error');
         return json({ error: 'internal error' }, 500);
       }
     }
