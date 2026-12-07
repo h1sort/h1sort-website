@@ -17,6 +17,8 @@
 //     POST /api/polls/admin/groups/:id/polls {question, kind, labels? + rankSize? | maxLength?}
 //     PATCH /api/polls/admin/groups/:id {status: 'open' | 'closed'}
 //     PATCH /api/polls/admin/polls/:id  {status?, question?, options?: {id, label}[]}  (renames keep votes)
+//     DELETE /api/polls/admin/polls/:id  (question + its votes)
+//     POST /api/polls/admin/polls/:id/options {label} · DELETE /api/polls/admin/polls/:id/options/:optionId
 
 export const EVENT = {
   brand: 'Santander',
@@ -110,6 +112,9 @@ const ERRORS_ES: Record<string, string> = {
   'invalid question': 'Escribe la pregunta.',
   'invalid options': 'Revisa los nombres de las opciones.',
   'option labels must be unique': 'Cada opción necesita un nombre distinto.',
+  'a question can have at most 8 options': 'Una pregunta puede tener máximo 8 opciones.',
+  'too few options left': 'La pregunta necesita al menos 2 opciones (y no menos que los lugares del ranking).',
+  'poll not found': 'Esa pregunta ya no existe. Recarga la página.',
   'labels must contain 2 to 8 unique options': 'Escribe de 2 a 8 opciones distintas, una por línea.',
   'max length must be between 1 and 500': 'El largo máximo va de 1 a 500 caracteres.',
   'group not found': 'No encontramos esta votación.',

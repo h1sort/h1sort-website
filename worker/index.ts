@@ -188,9 +188,22 @@ async function handlePollsApi(request: Request, env: Env, url: URL): Promise<Res
     return updateAdminGroupPolls(request, env, url, adminGroupMatch[1]);
   }
 
+  const adminPollOptionMatch = path.match(/^\/api\/polls\/admin\/polls\/([^/]+)\/options\/([^/]+)$/);
+  if (adminPollOptionMatch) {
+    if (request.method !== 'DELETE') return methodNotAllowed('DELETE');
+    return deleteAdminPollOption(request, env, url, adminPollOptionMatch[1], adminPollOptionMatch[2]);
+  }
+
+  const adminPollOptionsMatch = path.match(/^\/api\/polls\/admin\/polls\/([^/]+)\/options$/);
+  if (adminPollOptionsMatch) {
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    return addAdminPollOption(request, env, url, adminPollOptionsMatch[1]);
+  }
+
   const adminPollMatch = path.match(/^\/api\/polls\/admin\/polls\/([^/]+)$/);
   if (adminPollMatch) {
-    if (request.method !== 'PATCH') return methodNotAllowed('PATCH');
+    if (request.method === 'DELETE') return deleteAdminPoll(request, env, url, adminPollMatch[1]);
+    if (request.method !== 'PATCH') return methodNotAllowed('PATCH, DELETE');
     return updateAdminPoll(request, env, url, adminPollMatch[1]);
   }
 
@@ -500,6 +513,137 @@ async function updateAdminGroupPolls(
       WHERE group_id = ?2`,
   ).bind(status, groupId).run();
   return json({ updated: Number(result.meta?.changes ?? 0) }, 200);
+}
+
+// Delete a whole question with everything hanging off it. Explicit deletes
+// (children first) so the result does not depend on FK cascades firing.
+async function deleteAdminPoll(request: Request, env: Env, url: URL, pollId: string): Promise<Response> {
+  const originError = requireSameOrigin(request, url);
+  if (originError) return originError;
+  const authError = await requireAdmin(request, env, url);
+  if (authError) return authError;
+  if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
+
+  const exists = await env.DB.prepare(`SELECT id FROM polls WHERE id = ?1`).bind(pollId).first();
+  if (!exists) return json({ error: 'poll not found' }, 404);
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM poll_vote_ranks WHERE poll_id = ?1`).bind(pollId),
+    env.DB.prepare(`DELETE FROM poll_votes WHERE poll_id = ?1`).bind(pollId),
+    env.DB.prepare(`DELETE FROM poll_text_answers WHERE poll_id = ?1`).bind(pollId),
+    env.DB.prepare(`DELETE FROM poll_options WHERE poll_id = ?1`).bind(pollId),
+    env.DB.prepare(`DELETE FROM polls WHERE id = ?1`).bind(pollId),
+  ]);
+  return json({ deleted: true }, 200);
+}
+
+// Add one option to a choice question (max 8), in the first free position.
+async function addAdminPollOption(request: Request, env: Env, url: URL, pollId: string): Promise<Response> {
+  const originError = requireSameOrigin(request, url);
+  if (originError) return originError;
+  const authError = await requireAdmin(request, env, url);
+  if (authError) return authError;
+  if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
+
+  let body: Record<string, unknown>;
+  try {
+    body = await readBoundedJsonObject(request, POLLS_BODY_BYTES);
+  } catch (error) {
+    return bodyErrorResponse(error);
+  }
+  const label = boundedText(body.label, 120);
+  if (!label) return json({ error: 'invalid options' }, 400);
+
+  const poll = await env.DB.prepare(`SELECT kind FROM polls WHERE id = ?1`).bind(pollId).first<{ kind: string }>();
+  if (!poll) return json({ error: 'poll not found' }, 404);
+  if (poll.kind !== 'choice') return json({ error: 'invalid options' }, 400);
+
+  const existing = (await env.DB.prepare(
+    `SELECT label, position FROM poll_options WHERE poll_id = ?1`,
+  ).bind(pollId).all<{ label: string; position: number }>()).results ?? [];
+  if (existing.length >= 8) return json({ error: 'a question can have at most 8 options' }, 400);
+  const key = label.toLocaleLowerCase('en-US');
+  if (existing.some((option) => option.label.toLocaleLowerCase('en-US') === key)) {
+    return json({ error: 'option labels must be unique' }, 400);
+  }
+  const used = new Set(existing.map((option) => Number(option.position)));
+  const position = [0, 1, 2, 3, 4, 5, 6, 7].find((candidate) => !used.has(candidate))!;
+
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO poll_options (id, poll_id, label, position) VALUES (?1, ?2, ?3, ?4)`,
+    ).bind(crypto.randomUUID(), pollId, label, position),
+    env.DB.prepare(`UPDATE polls SET updated_at = datetime('now') WHERE id = ?1`).bind(pollId),
+  ]);
+  const updated = await getAdminPoll(env.DB, pollId);
+  return json({ poll: updated }, 201);
+}
+
+// Remove one option. Single choice: its votes are deleted, so those
+// browsers may vote again. Ranked: ballots that ranked it keep their other
+// places, moved up (a 2nd place becomes 1st, and so on), so no ballot is lost.
+async function deleteAdminPollOption(
+  request: Request,
+  env: Env,
+  url: URL,
+  pollId: string,
+  optionId: string,
+): Promise<Response> {
+  const originError = requireSameOrigin(request, url);
+  if (originError) return originError;
+  const authError = await requireAdmin(request, env, url);
+  if (authError) return authError;
+  if (!UUID_RE.test(pollId) || !UUID_RE.test(optionId)) return json({ error: 'poll not found' }, 404);
+
+  const poll = await env.DB.prepare(
+    `SELECT kind, rank_size FROM polls WHERE id = ?1`,
+  ).bind(pollId).first<{ kind: string; rank_size: number }>();
+  if (!poll) return json({ error: 'poll not found' }, 404);
+  if (poll.kind !== 'choice') return json({ error: 'invalid options' }, 400);
+
+  const options = (await env.DB.prepare(
+    `SELECT id FROM poll_options WHERE poll_id = ?1`,
+  ).bind(pollId).all<{ id: string }>()).results ?? [];
+  if (!options.some((option) => option.id === optionId)) return json({ error: 'poll not found' }, 404);
+  const rankSize = Number(poll.rank_size ?? 1);
+  if (options.length - 1 < Math.max(2, rankSize)) {
+    return json({ error: 'too few options left' }, 400);
+  }
+
+  const statements: D1PreparedStatement[] = [];
+  if (rankSize > 1) {
+    const rows = (await env.DB.prepare(
+      `SELECT r.vote_id, r.option_id, r.rank FROM poll_vote_ranks r
+        WHERE r.poll_id = ?1 AND r.vote_id IN (
+          SELECT vote_id FROM poll_vote_ranks WHERE poll_id = ?1 AND option_id = ?2)
+        ORDER BY r.vote_id, r.rank`,
+    ).bind(pollId, optionId).all<{ vote_id: string; option_id: string; rank: number }>()).results ?? [];
+    const ballots = new Map<string, string[]>();
+    for (const row of rows) {
+      const places = ballots.get(row.vote_id) ?? [];
+      places.push(row.option_id);
+      ballots.set(row.vote_id, places);
+    }
+    for (const [voteId, places] of ballots) {
+      const kept = places.filter((id) => id !== optionId);
+      statements.push(env.DB.prepare(`DELETE FROM poll_vote_ranks WHERE vote_id = ?1`).bind(voteId));
+      statements.push(env.DB.prepare(
+        `UPDATE poll_votes SET option_id = ?1 WHERE id = ?2`,
+      ).bind(kept[0], voteId));
+      kept.forEach((id, index) => {
+        statements.push(env.DB.prepare(
+          `INSERT INTO poll_vote_ranks (vote_id, poll_id, option_id, rank) VALUES (?1, ?2, ?3, ?4)`,
+        ).bind(voteId, pollId, id, index + 1));
+      });
+    }
+  }
+  statements.push(env.DB.prepare(`DELETE FROM poll_vote_ranks WHERE poll_id = ?1 AND option_id = ?2`).bind(pollId, optionId));
+  statements.push(env.DB.prepare(`DELETE FROM poll_votes WHERE poll_id = ?1 AND option_id = ?2`).bind(pollId, optionId));
+  statements.push(env.DB.prepare(`DELETE FROM poll_options WHERE poll_id = ?1 AND id = ?2`).bind(pollId, optionId));
+  statements.push(env.DB.prepare(`UPDATE polls SET updated_at = datetime('now') WHERE id = ?1`).bind(pollId));
+  await env.DB.batch(statements);
+
+  const updated = await getAdminPoll(env.DB, pollId);
+  return json({ poll: updated }, 200);
 }
 
 async function updateAdminPoll(
