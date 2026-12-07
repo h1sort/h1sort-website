@@ -16,7 +16,7 @@
 //     POST /api/polls/admin/groups {title}
 //     POST /api/polls/admin/groups/:id/polls {question, kind, labels? | maxLength?}
 //     PATCH /api/polls/admin/groups/:id {status: 'open' | 'closed'}
-//     PATCH /api/polls/admin/polls/:id  {status: 'draft' | 'open' | 'closed'}
+//     PATCH /api/polls/admin/polls/:id  {status?, question?, options?: {id, label}[]}  (renames keep votes)
 
 export const EVENT = {
   brand: 'Santander',
@@ -101,6 +101,8 @@ const ERRORS_ES: Record<string, string> = {
   'invalid answer': 'Escribe una respuesta.',
   'invalid title': 'Escribe un título.',
   'invalid question': 'Escribe la pregunta.',
+  'invalid options': 'Revisa los nombres de las opciones.',
+  'option labels must be unique': 'Cada opción necesita un nombre distinto.',
   'labels must contain 2 to 8 unique options': 'Escribe de 2 a 8 opciones distintas, una por línea.',
   'max length must be between 1 and 500': 'El largo máximo va de 1 a 500 caracteres.',
   'group not found': 'No encontramos esta votación.',

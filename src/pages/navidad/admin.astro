@@ -234,6 +234,7 @@ const stageKeys = [
     let refreshTimer = 0;
     let lastSync = 0;
     let controlsTimer = 0;
+    let editingPollId = '';
 
     const store = {
       get(): string { try { return localStorage.getItem(STORAGE_KEY) ?? ''; } catch { return ''; } },
@@ -352,6 +353,10 @@ const stageKeys = [
       }
 
       const polls = orderedPolls(group);
+      byId<HTMLElement>('syncNote').textContent = `Conteos en vivo · actualizado ${new Date(lastSync).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      // Keep an open edit form intact across the live refresh.
+      if (editingPollId && polls.some((poll) => poll.id === editingPollId)) return;
+      editingPollId = '';
       pollList.innerHTML = polls.length ? polls.map((poll, index) => {
         const total = pollTotal(poll);
         const unit = poll.kind === 'text' ? (total === 1 ? 'respuesta' : 'respuestas') : (total === 1 ? 'voto' : 'votos');
@@ -371,11 +376,54 @@ const stageKeys = [
             <div class="nv-btn-row">
               ${actions}
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-project="${index}">Proyectar esta</button>
+              <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-edit="${poll.id}">Editar</button>
             </div>
           </li>`;
       }).join('') : '<li class="nv-poll-empty">Aún no hay preguntas. Agrega la primera abajo.</li>';
+    }
 
-      byId<HTMLElement>('syncNote').textContent = `Conteos en vivo · actualizado ${new Date(lastSync).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    function editFormMarkup(poll: Poll) {
+      return `
+        <form class="nv-edit" data-edit-form="${poll.id}">
+          <label class="nv-field">
+            <span>Pregunta</span>
+            <textarea class="nv-input" name="question" maxlength="500" required>${escapeHtml(poll.question)}</textarea>
+          </label>
+          ${poll.kind === 'choice' ? `
+            <div class="nv-edit-options">
+              ${poll.options.map((option, index) => `
+                <label class="nv-field">
+                  <span>Opción ${LETTERS[index] ?? index + 1}${option.count ? ` · ${option.count} ${option.count === 1 ? 'voto' : 'votos'}` : ''}</span>
+                  <input class="nv-input" name="option" data-option-id="${option.id}" maxlength="120" required value="${escapeHtml(option.label)}" />
+                </label>`).join('')}
+            </div>` : ''}
+          <p class="nv-hint">Los votos ya emitidos se quedan con su opción: solo cambia el nombre.</p>
+          <div class="nv-btn-row">
+            <button class="nv-btn nv-btn-sm" type="submit">Guardar cambios</button>
+            <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-edit-cancel>Cancelar</button>
+          </div>
+          <p class="nv-note" role="status" aria-live="polite"></p>
+        </form>`;
+    }
+
+    function startEdit(pollId: string) {
+      const poll = selectedGroup()?.polls.find((candidate) => candidate.id === pollId);
+      const item = pollList.querySelector<HTMLElement>(`[data-edit="${pollId}"]`)?.closest('li');
+      if (!poll || !item) return;
+      if (editingPollId) {
+        editingPollId = '';
+        renderDashboard();
+        return startEdit(pollId);
+      }
+      editingPollId = pollId;
+      item.querySelector('.nv-btn-row')?.setAttribute('hidden', '');
+      item.insertAdjacentHTML('beforeend', editFormMarkup(poll));
+      item.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+    }
+
+    function stopEdit() {
+      editingPollId = '';
+      renderDashboard();
     }
 
     function adminBars(poll: Poll) {
@@ -688,6 +736,8 @@ const stageKeys = [
         return;
       }
       if (target.dataset.project !== undefined) { openStage(Number(target.dataset.project)); return; }
+      if (target.dataset.edit) { startEdit(target.dataset.edit); return; }
+      if (target.hasAttribute('data-edit-cancel')) { stopEdit(); return; }
 
       const button = target as HTMLButtonElement;
       if (button.dataset.groupStatus) {
@@ -712,6 +762,41 @@ const stageKeys = [
           window.alert(errorEs(error, 'No se pudo actualizar la pregunta.'));
           button.disabled = false;
         }
+      }
+    });
+
+    pollList.addEventListener('submit', async (event) => {
+      const form = (event.target as HTMLElement).closest<HTMLFormElement>('[data-edit-form]');
+      if (!form) return;
+      event.preventDefault();
+      const pollId = form.dataset.editForm!;
+      const note = form.querySelector<HTMLElement>('.nv-note')!;
+      const payload: Record<string, unknown> = {
+        question: form.querySelector<HTMLTextAreaElement>('textarea[name="question"]')!.value.trim(),
+      };
+      const options = [...form.querySelectorAll<HTMLInputElement>('input[data-option-id]')]
+        .map((input) => ({ id: input.dataset.optionId!, label: input.value.trim() }));
+      if (options.length) {
+        const keys = options.map((option) => option.label.toLocaleLowerCase('es-MX'));
+        if (options.some((option) => !option.label) || new Set(keys).size !== keys.length) {
+          note.textContent = 'Cada opción necesita un nombre distinto.';
+          note.classList.add('is-error');
+          return;
+        }
+        payload.options = options;
+      }
+      setBusy(form, true);
+      note.textContent = '';
+      note.classList.remove('is-error');
+      try {
+        await requestJson(`/api/polls/admin/polls/${pollId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        editingPollId = '';
+        stageKey = '';
+        await refresh();
+      } catch (error) {
+        note.textContent = errorEs(error, 'No se pudo guardar. Intenta de nuevo.');
+        note.classList.add('is-error');
+        setBusy(form, false);
       }
     });
 
@@ -808,6 +893,10 @@ const stageKeys = [
   .nv-poll-count { margin-left: auto; font-size: 0.9rem; color: var(--nv-muted); }
   .nv-poll-count strong { font-family: var(--nv-display); font-size: 1.3rem; color: var(--nv-ink); }
   .nv-poll h3 { font-family: var(--nv-display); font-size: 1.25rem; line-height: 1.2; }
+  .nv-edit { display: grid; gap: 0.8rem; padding-top: 0.9rem; border-top: 1px dashed var(--nv-rule); }
+  .nv-edit textarea.nv-input { min-height: 4.5rem; }
+  .nv-edit-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0.7rem; }
+  .nv-edit .nv-note { margin-top: 0; }
   .nv-poll-empty { padding: 1.2rem; color: var(--nv-muted); border: 1.5px dashed var(--nv-rule); border-radius: var(--nv-radius-sm); }
   .nv-sync { margin-top: 0.9rem; font-size: 0.78rem; color: var(--nv-muted); font-family: var(--nv-mono); }
 
