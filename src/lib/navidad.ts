@@ -133,9 +133,22 @@ export const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, (characte
 
 export const GROUP_CODE_RE = /^[0-9A-Z]{10}$/;
 
+/** Retired room codes that should open another room instead (old QR codes
+ * already shared or printed). Voter side only: the old room stays in D1. */
+export const GROUP_ALIASES: Record<string, string> = {
+  // 7 dic 2026: "Vibe Coding Challenge Votación" -> "Vibe Coding Challenge Finalistas"
+  NQGCS5XA69: 'GXMPAZ452Y',
+};
+
 export function normalizeGroupCode(raw: string | null | undefined): string | null {
   const code = (raw ?? '').replace(/[\s-]/g, '').toUpperCase();
   return GROUP_CODE_RE.test(code) ? code : null;
+}
+
+/** Voter-side code: normalized, then followed through GROUP_ALIASES. */
+export function resolveGroupCode(raw: string | null | undefined): string | null {
+  const code = normalizeGroupCode(raw);
+  return code ? GROUP_ALIASES[code] ?? code : null;
 }
 
 /** The URL encoded in the room QR. */
