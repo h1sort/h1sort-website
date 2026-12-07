@@ -506,7 +506,14 @@ const welcomeLines = titleLines.map((line) => ({
         celebrate(submit);
         await loadGroup(true);
       } catch (error) {
-        if (error instanceof ApiError && error.status === 409) {
+        if (error instanceof ApiError && error.status === 400
+          && (error.message === 'invalid option' || error.message === 'invalid ranking')) {
+          // The host changed the options while this phone was choosing.
+          await loadGroup().catch(() => undefined);
+          toast('Las opciones cambiaron. Vuelve a elegir.');
+          return;
+        }
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
           // Already voted from this phone, or the host just closed it.
           await loadGroup().catch(() => undefined);
           toast(errorEs(error, 'Esta pregunta cambió.'));
