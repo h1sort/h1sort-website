@@ -9,8 +9,17 @@
     "run_worker_first": ["/api/*", "/p/*", "/tank/*"]
   },
   "vars": {
-    "POLLS_ADMIN_USERNAME": "h1sort"
+    "POLLS_ADMIN_USERNAME": "h1sort",
+    // Audiobook text-to-speech through OpenRouter (key: OPENROUTER_API_KEY secret).
+    "AUDIOBOOK_MODEL": "mistralai/voxtral-mini-tts-2603",
+    "AUDIOBOOK_VOICE": "en_paul_neutral"
   },
+  "r2_buckets": [
+    {
+      "binding": "AUDIOBOOK",
+      "bucket_name": "h1sort-audiobook"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

@@ -1,0 +1,955 @@
+---
+import Base from '../../layouts/Base.astro';
+
+const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
+---
+
+<Base
+  title="Audiobook · h1sort"
+  description="Paste a text and listen to it read aloud."
+  path="/audiobook"
+  assistant={false}
+  noindex
+>
+  <main class="ab-page">
+    <header class="rule-top">
+      <a class="brand link" href="/">
+        <svg class="brand-mark" viewBox="0 0 64 40" aria-hidden="true">
+          <rect x="2" y="26" width="10" height="12" rx="1.5"></rect>
+          <rect x="18" y="16" width="10" height="22" rx="1.5"></rect>
+          <rect x="34" y="8" width="10" height="30" rx="1.5"></rect>
+          <rect x="50" y="2" width="10" height="36" rx="1.5"></rect>
+        </svg>
+        <span class="strong">h1sort.com</span>
+      </a>
+      <span>Audiobook</span>
+    </header>
+
+    <section class="boot-state" id="bootState" aria-live="polite">
+      <span class="acid-label">Audiobook</span>
+      <p>Loading...</p>
+    </section>
+
+    <section class="login-view" id="loginView" hidden>
+      <div class="login-copy">
+        <span class="acid-label">Private tool</span>
+        <h1>Read it <span class="marker paint">to me.</span></h1>
+        <p>Paste any text and listen to it at your own pace. Every audio is kept in your library.</p>
+      </div>
+      <form class="panel login-form" id="loginForm">
+        <div class="panel-heading">
+          <span class="mono-label">Admin access</span>
+          <span class="index-number">01</span>
+        </div>
+        <label>
+          <span>Username</span>
+          <input name="username" type="text" autocomplete="username" value="h1sort" maxlength="128" required />
+        </label>
+        <label>
+          <span>Password</span>
+          <input name="password" type="password" autocomplete="current-password" maxlength="1024" required />
+        </label>
+        <button class="action action-primary" type="submit">Sign in <span aria-hidden="true">→</span></button>
+        <p class="form-note" id="loginMessage" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="app" id="app" hidden>
+      <div class="app-heading">
+        <div>
+          <span class="acid-label">Audiobook</span>
+          <h1>Listen to <span class="marker paint">anything.</span></h1>
+        </div>
+        <button class="action" type="button" id="logoutButton">Sign out</button>
+      </div>
+
+      <section class="panel player" id="player" hidden aria-label="Player">
+        <div class="panel-heading">
+          <span class="mono-label">Now playing</span>
+          <span class="index-number" id="partLabel"></span>
+        </div>
+        <h2 id="playerTitle"></h2>
+
+        <div class="timeline">
+          <div class="track" aria-hidden="true">
+            <div class="track-ready" id="trackReady"></div>
+            <div class="track-played" id="trackPlayed"></div>
+          </div>
+          <input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Position" />
+        </div>
+        <div class="times">
+          <span id="timeNow">0:00</span>
+          <span id="timeTotal">0:00</span>
+        </div>
+
+        <div class="controls">
+          <button class="round" type="button" id="backButton" aria-label="Back 5 seconds">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"></path></svg>
+            <span>5</span>
+          </button>
+          <button class="round play" type="button" id="playButton" aria-label="Play">
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg>
+          </button>
+          <button class="round" type="button" id="forwardButton" aria-label="Forward 5 seconds">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"></path></svg>
+            <span>5</span>
+          </button>
+        </div>
+
+        <div class="speeds" role="group" aria-label="Speed">
+          {speeds.map((speed) => (
+            <button type="button" class="speed" data-speed={speed}>{speed}×</button>
+          ))}
+        </div>
+
+        <p class="form-note" id="playerStatus" role="status" aria-live="polite"></p>
+        <p class="now-text" id="nowText"></p>
+
+        <div class="player-footer">
+          <button class="action" type="button" id="downloadButton">Download mp3</button>
+        </div>
+      </section>
+
+      <div class="columns">
+        <form class="panel new-form" id="newForm">
+          <div class="panel-heading">
+            <span class="mono-label">New audio</span>
+            <span class="index-number">English</span>
+          </div>
+          <label>
+            <span>Title (optional)</span>
+            <input name="title" type="text" maxlength="160" placeholder="Taken from the first line if empty" />
+          </label>
+          <label>
+            <span>Text</span>
+            <textarea name="text" id="textInput" rows="12" maxlength="200000" required placeholder="Paste an article, a chapter, notes..."></textarea>
+          </label>
+          <div class="form-footer">
+            <span id="textStats">0 characters</span>
+            <button class="action action-primary" type="submit">Read it <span aria-hidden="true">→</span></button>
+          </div>
+          <p class="form-note" id="newMessage" role="status" aria-live="polite"></p>
+        </form>
+
+        <section class="panel library" aria-label="Library">
+          <div class="panel-heading">
+            <span class="mono-label">Library</span>
+            <span class="index-number" id="libraryCount"></span>
+          </div>
+          <p class="library-empty" id="libraryEmpty" hidden>Nothing here yet. Paste a text to make your first audio.</p>
+          <ul class="book-list" id="bookList"></ul>
+        </section>
+      </div>
+    </section>
+
+    <audio id="audio" preload="auto"></audio>
+  </main>
+
+  <script>
+    interface Chunk { idx: number; text: string; chars: number; ready: boolean; duration: number | null }
+    interface Book { id: string; title: string; char_count: number; chunk_count: number; created_at: string; chunks: Chunk[] }
+    interface LibraryBook {
+      id: string; title: string; char_count: number; chunk_count: number; created_at: string;
+      ready_count: number; known_seconds: number | null; known_count: number;
+    }
+
+    // English narration runs at roughly 15 characters per second; used until a
+    // part's real length is known.
+    const CHARS_PER_SECOND = 15;
+    const API = '/api/audiobook';
+
+    class ApiError extends Error {
+      constructor(readonly status: number, message: string) { super(message); }
+    }
+
+    const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const audio = byId<HTMLAudioElement>('audio');
+    const seek = byId<HTMLInputElement>('seek');
+    const playButton = byId<HTMLButtonElement>('playButton');
+    const playerStatus = byId<HTMLElement>('playerStatus');
+    const downloadButton = byId<HTMLButtonElement>('downloadButton');
+
+    const store = {
+      get(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } },
+      set(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* ignore */ } },
+    };
+
+    async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+      const response = await fetch(path, {
+        credentials: 'same-origin',
+        ...init,
+        headers: init?.body ? { 'content-type': 'application/json', ...init.headers } : init?.headers,
+      });
+      let data: unknown;
+      try { data = await response.json(); } catch { throw new ApiError(response.status, 'Unexpected server response'); }
+      if (!response.ok) throw new ApiError(response.status, (data as { error?: string }).error ?? 'Request failed');
+      return data as T;
+    }
+
+    const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, (c) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' } as Record<string, string>
+    )[c]);
+
+    function formatTime(seconds: number): string {
+      const total = Math.max(0, Math.floor(seconds));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = String(total % 60).padStart(2, '0');
+      return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+    }
+
+    function setMessage(id: string, message: string, error = false) {
+      const element = byId<HTMLElement>(id);
+      element.textContent = message;
+      element.classList.toggle('is-error', error);
+    }
+
+    function show(view: 'boot' | 'login' | 'app') {
+      byId('bootState').hidden = view !== 'boot';
+      byId('loginView').hidden = view !== 'login';
+      byId('app').hidden = view !== 'app';
+    }
+
+    // ---------------------------------------------------------------- player
+    let book: Book | null = null;
+    let current = 0; // index of the part loaded in <audio>
+    let loadedIdx = -1;
+    let wantPlaying = false;
+    let dragging = false;
+    let loadToken = 0;
+    let speed = Number(store.get('audiobook:speed')) || 1;
+    const blobs = new Map<number, Promise<string>>();
+
+    const partSeconds = (chunk: Chunk) => chunk.duration ?? chunk.chars / CHARS_PER_SECOND;
+    const offsets = () => {
+      const result: number[] = [];
+      let sum = 0;
+      for (const chunk of book!.chunks) { result.push(sum); sum += partSeconds(chunk); }
+      return { starts: result, total: sum };
+    };
+    const position = () => {
+      if (!book) return 0;
+      return offsets().starts[current] + (loadedIdx === current ? audio.currentTime : 0);
+    };
+
+    function fetchPart(idx: number): Promise<string> {
+      let pending = blobs.get(idx);
+      if (!pending) {
+        pending = (async () => {
+          const response = await fetch(`${API}/books/${book!.id}/chunks/${idx}`, { credentials: 'same-origin' });
+          if (!response.ok) {
+            let message = `Could not load part ${idx + 1}`;
+            try { message = ((await response.json()) as { error?: string }).error ?? message; } catch { /* keep */ }
+            throw new ApiError(response.status, message);
+          }
+          const url = URL.createObjectURL(await response.blob());
+          if (book && book.chunks[idx] && !book.chunks[idx].ready) {
+            book.chunks[idx].ready = true;
+            drawTrack();
+            refreshLibrarySoon();
+          }
+          return url;
+        })();
+        pending.catch(() => blobs.delete(idx));
+        blobs.set(idx, pending);
+      }
+      // Keep only the parts around the current one in memory.
+      for (const [key, value] of blobs) {
+        if (key < idx - 2 || key > idx + 3) {
+          blobs.delete(key);
+          value.then((url) => URL.revokeObjectURL(url)).catch(() => undefined);
+        }
+      }
+      return pending;
+    }
+
+    function resetBlobs() {
+      for (const value of blobs.values()) value.then((url) => URL.revokeObjectURL(url)).catch(() => undefined);
+      blobs.clear();
+    }
+
+    async function playFrom(globalSeconds: number) {
+      if (!book) return;
+      const { starts, total } = offsets();
+      const target = Math.min(Math.max(0, globalSeconds), Math.max(0, total - 0.05));
+      let idx = starts.findIndex((start, i) => target < start + partSeconds(book!.chunks[i]));
+      if (idx < 0) idx = book.chunks.length - 1;
+      const within = Math.max(0, target - starts[idx]);
+      const token = ++loadToken;
+      current = idx;
+      updateLabels();
+
+      if (loadedIdx !== idx) {
+        audio.pause();
+        playerStatus.textContent = book.chunks[idx].ready ? 'Loading...' : 'Generating audio for this part...';
+        playerStatus.classList.remove('is-error');
+        let url: string;
+        try {
+          url = await fetchPart(idx);
+        } catch (error) {
+          if (token !== loadToken) return;
+          wantPlaying = false;
+          syncPlayButton();
+          setMessage('playerStatus', error instanceof Error ? error.message : 'Could not load audio', true);
+          return;
+        }
+        if (token !== loadToken) return;
+        audio.src = url;
+        loadedIdx = idx;
+        await new Promise<void>((resolve) => {
+          if (audio.readyState >= 1) return resolve();
+          audio.addEventListener('loadedmetadata', () => resolve(), { once: true });
+          audio.addEventListener('error', () => resolve(), { once: true });
+        });
+        if (token !== loadToken) return;
+        recordDuration(idx);
+        playerStatus.textContent = '';
+      }
+      audio.currentTime = Math.min(within, Math.max(0, (audio.duration || within) - 0.05));
+      audio.playbackRate = speed;
+      if (wantPlaying) await audio.play().catch(() => { wantPlaying = false; });
+      syncPlayButton();
+      updateProgress();
+      // Ask for the next part early so there is no gap between parts.
+      if (idx + 1 < book.chunks.length) fetchPart(idx + 1).catch(() => undefined);
+    }
+
+    function recordDuration(idx: number) {
+      const chunk = book?.chunks[idx];
+      if (!chunk || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      if (chunk.duration && Math.abs(chunk.duration - audio.duration) < 0.05) return;
+      chunk.duration = audio.duration;
+      fetch(`${API}/books/${book!.id}/chunks/${idx}/duration`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ seconds: audio.duration }),
+      }).catch(() => undefined);
+      drawTrack();
+    }
+
+    function togglePlay() {
+      if (!book) return;
+      if (wantPlaying) {
+        wantPlaying = false;
+        audio.pause();
+        savePosition();
+      } else {
+        wantPlaying = true;
+        if (loadedIdx === current) {
+          audio.playbackRate = speed;
+          audio.play().catch(() => { wantPlaying = false; syncPlayButton(); });
+        } else {
+          playFrom(position());
+        }
+      }
+      syncPlayButton();
+    }
+
+    const skip = (seconds: number) => { if (book) playFrom(position() + seconds); };
+
+    function syncPlayButton() {
+      playButton.classList.toggle('is-playing', wantPlaying);
+      playButton.setAttribute('aria-label', wantPlaying ? 'Pause' : 'Play');
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = wantPlaying ? 'playing' : 'paused';
+    }
+
+    function setSpeed(value: number) {
+      speed = value;
+      audio.playbackRate = value;
+      store.set('audiobook:speed', String(value));
+      document.querySelectorAll<HTMLButtonElement>('.speed').forEach((button) => {
+        button.classList.toggle('is-active', Number(button.dataset.speed) === value);
+        button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === value));
+      });
+    }
+
+    function updateLabels() {
+      if (!book) return;
+      byId('partLabel').textContent = `Part ${current + 1} / ${book.chunks.length}`;
+      byId('nowText').textContent = book.chunks[current]?.text ?? '';
+    }
+
+    function drawTrack() {
+      if (!book) return;
+      const { starts, total } = offsets();
+      // Generated parts are shaded so you can see what will play instantly.
+      const stops: string[] = [];
+      book.chunks.forEach((chunk, i) => {
+        const from = (starts[i] / total) * 100;
+        const to = ((starts[i] + partSeconds(chunk)) / total) * 100;
+        const color = chunk.ready ? 'var(--acid-soft)' : 'transparent';
+        stops.push(`${color} ${from}%`, `${color} ${to}%`);
+      });
+      byId('trackReady').style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
+      seek.max = String(total);
+      const estimated = book.chunks.some((chunk) => chunk.duration == null);
+      byId('timeTotal').textContent = `${estimated ? '~' : ''}${formatTime(total)}`;
+      updateProgress();
+      const allReady = book.chunks.every((chunk) => chunk.ready);
+      downloadButton.textContent = allReady ? 'Download mp3' : 'Prepare download';
+    }
+
+    function updateProgress() {
+      if (!book) return;
+      const now = position();
+      const total = Number(seek.max) || 1;
+      if (!dragging) seek.value = String(now);
+      byId('trackPlayed').style.width = `${Math.min(100, ((dragging ? Number(seek.value) : now) / total) * 100)}%`;
+      byId('timeNow').textContent = formatTime(dragging ? Number(seek.value) : now);
+    }
+
+    let lastSaved = 0;
+    function savePosition() {
+      if (!book) return;
+      store.set(`audiobook:pos:${book.id}`, String(position()));
+      lastSaved = Date.now();
+    }
+
+    async function openBook(id: string, autoplay: boolean) {
+      setMessage('playerStatus', '');
+      let data: { book: Book };
+      try {
+        data = await requestJson<{ book: Book }>(`${API}/books/${id}`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return show('login');
+        setMessage('newMessage', error instanceof Error ? error.message : 'Could not open', true);
+        return;
+      }
+      audio.pause();
+      audio.removeAttribute('src');
+      resetBlobs();
+      loadToken += 1;
+      book = data.book;
+      loadedIdx = -1;
+      current = 0;
+      wantPlaying = autoplay;
+      byId('player').hidden = false;
+      byId('playerTitle').textContent = book.title;
+      store.set('audiobook:last', book.id);
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: book.title, artist: 'h1sort audiobook' });
+      }
+      drawTrack();
+      markActiveBook();
+      byId('player').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      const saved = Number(store.get(`audiobook:pos:${book.id}`)) || 0;
+      const resumeAt = saved < offsets().total - 2 ? saved : 0;
+      if (autoplay || resumeAt > 0) {
+        await playFrom(resumeAt);
+      } else {
+        updateLabels();
+        syncPlayButton();
+      }
+    }
+
+    async function prepareDownload() {
+      if (!book) return;
+      const active = book;
+      if (active.chunks.every((chunk) => chunk.ready)) {
+        window.location.href = `${API}/books/${active.id}/download`;
+        return;
+      }
+      downloadButton.disabled = true;
+      try {
+        for (const chunk of active.chunks) {
+          if (chunk.ready) continue;
+          downloadButton.textContent = `Generating ${chunk.idx + 1} / ${active.chunks.length}`;
+          // Generate on the server without keeping the audio in memory here.
+          const response = await fetch(`${API}/books/${active.id}/chunks/${chunk.idx}`, { credentials: 'same-origin', cache: 'no-store' });
+          if (!response.ok) {
+            const message = ((await response.json().catch(() => ({}))) as { error?: string }).error;
+            throw new Error(message ?? `Part ${chunk.idx + 1} failed`);
+          }
+          await response.arrayBuffer();
+          chunk.ready = true;
+          if (book === active) drawTrack();
+        }
+        if (book === active) window.location.href = `${API}/books/${active.id}/download`;
+        loadLibrary();
+      } catch (error) {
+        setMessage('playerStatus', error instanceof Error ? error.message : 'Download failed', true);
+      } finally {
+        downloadButton.disabled = false;
+        if (book === active) drawTrack();
+      }
+    }
+
+    // --------------------------------------------------------------- library
+    let library: LibraryBook[] = [];
+    let libraryTimer = 0;
+    const refreshLibrarySoon = () => {
+      clearTimeout(libraryTimer);
+      libraryTimer = window.setTimeout(loadLibrary, 1500);
+    };
+
+    async function loadLibrary() {
+      try {
+        library = (await requestJson<{ books: LibraryBook[] }>(`${API}/books`)).books;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return show('login');
+        setMessage('newMessage', error instanceof Error ? error.message : 'Could not load the library', true);
+        return;
+      }
+      byId('libraryCount').textContent = String(library.length);
+      byId('libraryEmpty').hidden = library.length > 0;
+      byId('bookList').innerHTML = library.map((item) => {
+        const seconds = (item.known_seconds ?? 0)
+          + (item.chunk_count - item.known_count) * (item.char_count / item.chunk_count / CHARS_PER_SECOND);
+        const length = `${item.known_count < item.chunk_count ? '~' : ''}${formatTime(seconds)}`;
+        const ready = item.ready_count === item.chunk_count ? 'all generated' : `${item.ready_count}/${item.chunk_count} generated`;
+        const date = new Date(`${item.created_at.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return `<li class="book" data-id="${item.id}">
+          <button class="book-open" type="button" data-action="open">
+            <span class="book-title">${escapeHtml(item.title)}</span>
+            <span class="book-meta">${length} · ${ready} · ${date}</span>
+          </button>
+          <button class="book-delete" type="button" data-action="delete" aria-label="Delete ${escapeHtml(item.title)}">×</button>
+        </li>`;
+      }).join('');
+      markActiveBook();
+    }
+
+    function markActiveBook() {
+      document.querySelectorAll<HTMLElement>('.book').forEach((element) => {
+        element.classList.toggle('is-active', element.dataset.id === book?.id);
+      });
+    }
+
+    byId('bookList').addEventListener('click', async (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]');
+      const id = button?.closest<HTMLElement>('.book')?.dataset.id;
+      if (!button || !id) return;
+      if (button.dataset.action === 'open') {
+        openBook(id, true);
+        return;
+      }
+      const item = library.find((entry) => entry.id === id);
+      if (!confirm(`Delete "${item?.title ?? 'this audio'}" and its audio?`)) return;
+      try {
+        await requestJson(`${API}/books/${id}`, { method: 'DELETE' });
+        if (book?.id === id) {
+          audio.pause();
+          book = null;
+          wantPlaying = false;
+          byId('player').hidden = true;
+        }
+        loadLibrary();
+      } catch (error) {
+        setMessage('newMessage', error instanceof Error ? error.message : 'Could not delete', true);
+      }
+    });
+
+    // ----------------------------------------------------------------- forms
+    const newForm = byId<HTMLFormElement>('newForm');
+    const textInput = byId<HTMLTextAreaElement>('textInput');
+    textInput.addEventListener('input', () => {
+      const chars = textInput.value.trim().length;
+      const minutes = Math.max(1, Math.round(chars / CHARS_PER_SECOND / 60));
+      byId('textStats').textContent = chars
+        ? `${chars.toLocaleString('en-US')} characters · about ${minutes} min`
+        : '0 characters';
+    });
+
+    newForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = new FormData(newForm);
+      const submit = newForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      submit.disabled = true;
+      setMessage('newMessage', 'Preparing...');
+      try {
+        const data = await requestJson<{ book: Book }>(`${API}/books`, {
+          method: 'POST',
+          body: JSON.stringify({ title: form.get('title'), text: form.get('text') }),
+        });
+        newForm.reset();
+        textInput.dispatchEvent(new Event('input'));
+        setMessage('newMessage', '');
+        await loadLibrary();
+        await openBook(data.book.id, true);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return show('login');
+        setMessage('newMessage', error instanceof Error ? error.message : 'Could not create the audio', true);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    byId<HTMLFormElement>('loginForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const loginForm = event.currentTarget as HTMLFormElement;
+      const form = new FormData(loginForm);
+      setMessage('loginMessage', '');
+      try {
+        await requestJson('/api/polls/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: form.get('username'), password: form.get('password') }),
+        });
+        loginForm.querySelector<HTMLInputElement>('input[name="password"]')!.value = '';
+        await enterApp();
+      } catch (error) {
+        setMessage('loginMessage', error instanceof ApiError && error.status === 401
+          ? 'Wrong username or password.'
+          : error instanceof Error ? error.message : 'Sign in failed', true);
+      }
+    });
+
+    byId('logoutButton').addEventListener('click', async () => {
+      audio.pause();
+      wantPlaying = false;
+      await requestJson('/api/polls/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
+      show('login');
+    });
+
+    // -------------------------------------------------------- player events
+    playButton.addEventListener('click', togglePlay);
+    byId('backButton').addEventListener('click', () => skip(-5));
+    byId('forwardButton').addEventListener('click', () => skip(5));
+    downloadButton.addEventListener('click', prepareDownload);
+    document.querySelectorAll<HTMLButtonElement>('.speed').forEach((button) => {
+      button.addEventListener('click', () => setSpeed(Number(button.dataset.speed)));
+    });
+
+    seek.addEventListener('input', () => { dragging = true; updateProgress(); });
+    seek.addEventListener('change', () => {
+      dragging = false;
+      playFrom(Number(seek.value));
+    });
+
+    audio.addEventListener('timeupdate', () => {
+      updateProgress();
+      if (Date.now() - lastSaved > 5000) savePosition();
+    });
+    audio.addEventListener('ended', () => {
+      if (!book) return;
+      if (current + 1 < book.chunks.length) {
+        playFrom(offsets().starts[current + 1]);
+      } else {
+        wantPlaying = false;
+        syncPlayButton();
+        store.set(`audiobook:pos:${book.id}`, '0');
+      }
+    });
+    audio.addEventListener('pause', () => {
+      // Paused from outside the page (headphones, lock screen) mid-part.
+      if (wantPlaying && !audio.ended && audio.currentTime < (audio.duration || Infinity) - 0.2 && loadedIdx === current) {
+        if (audio.readyState >= 2) { wantPlaying = false; syncPlayButton(); savePosition(); }
+      }
+    });
+    audio.addEventListener('play', () => { if (!wantPlaying) { wantPlaying = true; syncPlayButton(); } });
+
+    document.addEventListener('keydown', (event) => {
+      const target = event.target as HTMLElement;
+      if (!book || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) return;
+      if (event.key === ' ') { event.preventDefault(); togglePlay(); }
+      if (event.key === 'ArrowLeft') skip(-5);
+      if (event.key === 'ArrowRight') skip(5);
+    });
+
+    if ('mediaSession' in navigator) {
+      const session = navigator.mediaSession;
+      const safe = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
+        try { session.setActionHandler(action, handler); } catch { /* unsupported */ }
+      };
+      safe('play', () => { if (!wantPlaying) togglePlay(); });
+      safe('pause', () => { if (wantPlaying) togglePlay(); });
+      safe('seekbackward', () => skip(-5));
+      safe('seekforward', () => skip(5));
+    }
+    window.addEventListener('pagehide', savePosition);
+
+    // ------------------------------------------------------------------ boot
+    async function enterApp() {
+      show('app');
+      setSpeed(speed);
+      await loadLibrary();
+      const last = store.get('audiobook:last');
+      if (last && library.some((item) => item.id === last)) openBook(last, false);
+    }
+
+    (async () => {
+      try {
+        const session = await requestJson<{ authenticated: boolean }>('/api/polls/auth/session');
+        if (session.authenticated) await enterApp();
+        else show('login');
+      } catch {
+        show('login');
+        setMessage('loginMessage', 'The audiobook service is not reachable right now.', true);
+      }
+    })();
+  </script>
+</Base>
+
+<style is:global>
+  .ab-page [hidden] { display: none !important; }
+  .ab-page {
+    position: relative;
+    min-height: 100svh;
+    padding: clamp(6.5rem, 13vh, 9rem) var(--page-padding) clamp(6rem, 12vh, 8rem);
+    background:
+      radial-gradient(circle at 94% 4%, var(--acid-soft) 0%, transparent 34%),
+      radial-gradient(circle at 2% 92%, var(--acid-soft) 0%, transparent 30%),
+      var(--bg);
+  }
+  .ab-page .brand { display: inline-flex; align-items: center; gap: 0.6em; }
+  .ab-page .brand-mark { width: 1.6em; height: 1em; fill: var(--ink); }
+  .ab-page .boot-state { position: relative; z-index: 2; max-width: 720px; margin: 12vh auto 0; text-align: center; }
+  .ab-page .boot-state p { margin-top: 1.5rem; color: var(--muted); }
+  .ab-page .panel {
+    position: relative;
+    z-index: 2;
+    border: 1px solid var(--ink);
+    background: color-mix(in srgb, var(--card) 92%, transparent);
+    box-shadow: 8px 8px 0 var(--ink);
+    padding: clamp(1.2rem, 3vw, 2.2rem);
+  }
+  .ab-page .panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 1rem;
+    margin-bottom: 1.4rem;
+  }
+  .ab-page .index-number,
+  .ab-page .form-footer,
+  .ab-page .times,
+  .ab-page .book-meta {
+    font-family: var(--font-mono);
+    font-size: var(--label-size);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .ab-page .login-view {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.7fr);
+    gap: clamp(2rem, 7vw, 7rem);
+    align-items: center;
+    max-width: 1120px;
+    min-height: 60vh;
+    margin: 0 auto;
+  }
+  .ab-page .login-copy h1,
+  .ab-page .app-heading h1 {
+    font-family: var(--font-serif);
+    font-size: var(--display-size);
+    font-weight: 900;
+    line-height: 0.92;
+    letter-spacing: -0.04em;
+    margin: 1.3rem 0;
+  }
+  .ab-page .app-heading h1 { font-size: clamp(2.4rem, 6vw, 5.5rem); margin-bottom: 0; }
+  .ab-page .login-copy p {
+    max-width: 52ch;
+    color: var(--muted);
+    font-family: var(--font-serif);
+    font-size: var(--tagline-size);
+    line-height: 1.5;
+  }
+  .ab-page label { display: block; margin-bottom: 1.1rem; }
+  .ab-page label > span:first-child {
+    display: block;
+    margin-bottom: 0.45rem;
+    font-family: var(--font-mono);
+    font-size: var(--label-size);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .ab-page input[type='text'],
+  .ab-page input[type='password'],
+  .ab-page textarea {
+    width: 100%;
+    border: 1px solid var(--rule);
+    border-radius: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    padding: 0.85rem 0.95rem;
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  }
+  .ab-page input:focus,
+  .ab-page textarea:focus { outline: none; border-color: var(--ink); box-shadow: 3px 3px 0 var(--acid-deep); }
+  .ab-page textarea { min-height: 16rem; resize: vertical; line-height: 1.5; }
+  .ab-page .action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7rem;
+    min-height: 2.75rem;
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    padding: 0.65rem 1rem;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: var(--label-size);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.2s var(--ease), transform 0.2s var(--ease);
+  }
+  .ab-page .action:hover:not(:disabled) { background: var(--acid); transform: translateY(-2px); }
+  .ab-page .action-primary { background: var(--acid); }
+  .ab-page .action-primary:hover:not(:disabled) { background: var(--acid-deep); }
+  .ab-page .action:disabled { cursor: wait; opacity: 0.5; }
+  .ab-page .login-form .action { width: 100%; margin-top: 0.4rem; }
+  .ab-page .form-note { min-height: 1.4em; margin-top: 0.8rem; color: var(--muted); font-size: 0.9rem; }
+  .ab-page .is-error { color: var(--ink); text-decoration: underline; text-decoration-color: var(--acid-deep); text-decoration-thickness: 3px; }
+
+  .ab-page .app { position: relative; z-index: 2; max-width: 1180px; margin: 0 auto; }
+  .ab-page .app-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 2rem;
+    padding-bottom: clamp(1.5rem, 4vh, 3rem);
+    margin-bottom: clamp(2rem, 5vh, 3rem);
+    border-bottom: 1px solid var(--ink);
+  }
+  .ab-page .columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: clamp(1.5rem, 4vw, 3rem); align-items: start; }
+  .ab-page .form-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+
+  /* Player */
+  .ab-page .player { margin-bottom: clamp(2rem, 5vh, 3rem); scroll-margin-top: 6rem; }
+  .ab-page .player h2 {
+    font-family: var(--font-serif);
+    font-size: clamp(1.6rem, 3.6vw, 2.6rem);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    margin-bottom: 1.6rem;
+    overflow-wrap: anywhere;
+  }
+  .ab-page .timeline { position: relative; height: 2rem; }
+  .ab-page .track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 0.6rem;
+    transform: translateY(-50%);
+    border: 1px solid var(--ink);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .ab-page .track-ready { position: absolute; inset: 0; }
+  .ab-page .track-played { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--ink); }
+  .ab-page #seek {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .ab-page .timeline:focus-within .track { box-shadow: 3px 3px 0 var(--acid-deep); }
+  .ab-page .times { display: flex; justify-content: space-between; margin-top: 0.4rem; }
+  .ab-page .controls { display: flex; align-items: center; justify-content: center; gap: clamp(1rem, 4vw, 2rem); margin: 1.6rem 0 1.4rem; }
+  .ab-page .round {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 3.6rem;
+    height: 3.6rem;
+    border: 1px solid var(--ink);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.2s var(--ease), transform 0.2s var(--ease);
+  }
+  .ab-page .round svg { width: 1.5rem; height: 1.5rem; fill: currentColor; }
+  .ab-page .round span {
+    position: absolute;
+    bottom: 0.35rem;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.05em;
+  }
+  .ab-page .round:hover { background: var(--acid); transform: translateY(-2px); }
+  .ab-page .round.play { width: 5rem; height: 5rem; background: var(--acid); box-shadow: 4px 4px 0 var(--ink); }
+  .ab-page .round.play svg { width: 2rem; height: 2rem; }
+  .ab-page .round.play .icon-pause,
+  .ab-page .round.play.is-playing .icon-play { display: none; }
+  .ab-page .round.play.is-playing .icon-pause { display: block; }
+  .ab-page .speeds { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; }
+  .ab-page .speed {
+    min-width: 3.4rem;
+    border: 1px solid var(--rule);
+    background: transparent;
+    color: var(--ink);
+    padding: 0.45rem 0.6rem;
+    font-family: var(--font-mono);
+    font-size: var(--label-size);
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+  .ab-page .speed:hover { border-color: var(--ink); }
+  .ab-page .speed.is-active { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .ab-page .player .form-note { text-align: center; }
+  .ab-page .now-text {
+    max-height: 9.5em;
+    overflow-y: auto;
+    margin-top: 0.6rem;
+    padding: 1rem 1.1rem;
+    border-left: 3px solid var(--acid-deep);
+    background: var(--bg);
+    color: var(--ink-soft);
+    font-family: var(--font-serif);
+    line-height: 1.55;
+    white-space: pre-line;
+  }
+  .ab-page .now-text:empty { display: none; }
+  .ab-page .player-footer { display: flex; justify-content: flex-end; margin-top: 1.2rem; }
+
+  /* Library */
+  .ab-page .library-empty { color: var(--muted); line-height: 1.5; }
+  .ab-page .book-list { list-style: none; display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .ab-page .book-list:empty { display: none; }
+  .ab-page .book { display: flex; align-items: stretch; background: var(--bg); }
+  .ab-page .book.is-active { background: var(--acid-soft); }
+  .ab-page .book-open {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.9rem 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ab-page .book-open:hover .book-title { text-decoration: underline; text-decoration-color: var(--acid-deep); text-decoration-thickness: 3px; }
+  .ab-page .book-title { font-family: var(--font-serif); font-size: 1.1rem; line-height: 1.2; overflow-wrap: anywhere; }
+  .ab-page .book-meta { font-size: 0.68rem; }
+  .ab-page .book-delete {
+    width: 2.8rem;
+    border: 0;
+    border-left: 1px solid var(--rule);
+    background: transparent;
+    color: var(--muted);
+    font-size: 1.3rem;
+    cursor: pointer;
+  }
+  .ab-page .book-delete:hover { background: var(--acid); color: var(--ink); }
+
+  @media (max-width: 860px) {
+    .ab-page .login-view,
+    .ab-page .columns { grid-template-columns: 1fr; }
+    .ab-page .login-view { min-height: auto; }
+    .ab-page .app-heading { align-items: flex-start; flex-direction: column; gap: 1rem; }
+    .ab-page .library { order: -1; }
+    .ab-page textarea { min-height: 11rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ab-page .action:hover:not(:disabled),
+    .ab-page .round:hover { transform: none; }
+  }
+</style>
