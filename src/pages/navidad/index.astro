@@ -124,6 +124,7 @@ const welcomeLines = titleLines.map((line) => ({
       errorEs,
       escapeHtml,
       normalizeGroupCode,
+      resolveGroupCode,
       isRanked,
       placeLabel,
       pts,
@@ -446,7 +447,7 @@ const welcomeLines = titleLines.map((line) => ({
     codeForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const input = codeForm.querySelector<HTMLInputElement>('input[name="code"]')!;
-      const code = normalizeGroupCode(input.value);
+      const code = resolveGroupCode(input.value);
       if (!code) {
         setMessage('codeMessage', 'El código tiene 10 letras y números.', true);
         input.focus();
@@ -586,8 +587,12 @@ const welcomeLines = titleLines.map((line) => ({
     });
 
     const params = new URLSearchParams(location.search);
-    const initialCode = normalizeGroupCode(params.get('g') ?? params.get('group'));
+    const initialCode = resolveGroupCode(params.get('g') ?? params.get('group'));
     if (initialCode) {
+      // Show the room actually opened (old QR codes are aliased to new rooms).
+      if (initialCode !== normalizeGroupCode(params.get('g') ?? params.get('group'))) {
+        history.replaceState(null, '', `?g=${initialCode}`);
+      }
       groupCode = initialCode;
       prefetch = loadGroup(false, false);
       prefetch.catch(() => { prefetch = null; });
