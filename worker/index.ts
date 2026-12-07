@@ -56,6 +56,7 @@ interface PollOptionRow {
   label: string;
   position: number;
   vote_count?: number;
+  points?: number | null;
 }
 
 type PollStatus = 'draft' | 'open' | 'closed';
@@ -317,11 +318,13 @@ async function getAdminGroups(request: Request, env: Env, url: URL): Promise<Res
   const result = await env.DB.prepare(
     `SELECT g.id AS group_id, g.code AS group_code, g.title AS group_title,
             g.created_at AS group_created_at,
-            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length,
+            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length, p.rank_size,
             p.created_at AS poll_created_at, p.updated_at, p.opened_at, p.closed_at,
             o.id AS option_id, o.label, o.position,
             (SELECT COUNT(*) FROM poll_votes v
              WHERE v.poll_id = p.id AND v.option_id = o.id) AS vote_count,
+            (SELECT COALESCE(SUM(p.rank_size + 1 - r.rank), 0) FROM poll_vote_ranks r
+             WHERE r.poll_id = p.id AND r.option_id = o.id) AS points,
             (SELECT COUNT(*) FROM poll_text_answers t
              WHERE t.poll_id = p.id) AS response_count
        FROM poll_groups g
@@ -401,9 +404,17 @@ async function createAdminPoll(
 
   let labels: string[] | null = null;
   let maxLength: number | null = null;
+  let rankSize = 1;
   if (kind === 'choice') {
     labels = parseOptionLabels(body.labels);
     if (!labels) return json({ error: 'labels must contain 2 to 8 unique options' }, 400);
+    // rankSize > 1: a ranked ballot ("your top 3", 1st place first).
+    if (body.rankSize !== undefined) {
+      rankSize = Number(body.rankSize);
+      if (!Number.isInteger(rankSize) || rankSize < 1 || rankSize > labels.length) {
+        return json({ error: 'rank size must be between 1 and the number of options' }, 400);
+      }
+    }
   } else {
     maxLength = parseMaxLength(body.maxLength);
     if (!maxLength) return json({ error: 'max length must be between 1 and 500' }, 400);
@@ -424,8 +435,8 @@ async function createAdminPoll(
     code = randomPollCode();
     const statements = [
       env.DB.prepare(
-        `INSERT INTO polls (id, group_id, code, question, kind, max_length) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-      ).bind(pollId, groupId, code, question, kind, maxLength),
+        `INSERT INTO polls (id, group_id, code, question, kind, max_length, rank_size) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+      ).bind(pollId, groupId, code, question, kind, maxLength, rankSize),
       ...options.map((option) =>
         env.DB.prepare(
           `INSERT INTO poll_options (id, poll_id, label, position) VALUES (?1, ?2, ?3, ?4)`,
@@ -617,12 +628,16 @@ async function getPublicGroup(
 
   const result = await env.DB.prepare(
     `SELECT p.rowid AS poll_order, p.id AS poll_id, p.code, p.question, p.status,
-            p.kind, p.max_length,
+            p.kind, p.max_length, p.rank_size,
             p.opened_at, p.closed_at, o.id AS option_id, o.label, o.position,
             CASE WHEN p.status = 'closed' THEN
               (SELECT COUNT(*) FROM poll_votes v
                 WHERE v.poll_id = p.id AND v.option_id = o.id)
             ELSE NULL END AS vote_count,
+            CASE WHEN p.status = 'closed' THEN
+              (SELECT COALESCE(SUM(p.rank_size + 1 - r.rank), 0) FROM poll_vote_ranks r
+                WHERE r.poll_id = p.id AND r.option_id = o.id)
+            ELSE NULL END AS points,
             CASE WHEN p.status = 'closed' THEN
               (SELECT COUNT(*) FROM poll_text_answers t WHERE t.poll_id = p.id)
             ELSE NULL END AS response_count
@@ -638,12 +653,14 @@ async function getPublicGroup(
     status: PollStatus;
     kind: PollKind;
     max_length: number | null;
+    rank_size: number | null;
     opened_at: string | null;
     closed_at: string | null;
     option_id: string | null;
     label: string | null;
     position: number | null;
     vote_count: number | null;
+    points: number | null;
     response_count: number | null;
   }>();
 
@@ -686,6 +703,7 @@ async function getPublicGroup(
         status: row.status,
         kind: row.kind,
         maxLength: row.max_length === null ? null : Number(row.max_length),
+        rankSize: Number(row.rank_size ?? 1),
         openedAt: row.opened_at,
         closedAt: row.closed_at,
         voted: votedPollIds.has(row.poll_id),
@@ -706,6 +724,7 @@ async function getPublicGroup(
     if (row.status === 'closed') {
       const count = Number(row.vote_count ?? 0);
       option.count = count;
+      option.points = Number(row.points ?? 0);
       poll.total = Number(poll.total ?? 0) + count;
     }
     poll.options.push(option);
@@ -806,17 +825,31 @@ async function createPublicVote(
   } catch (error) {
     return bodyErrorResponse(error);
   }
-  const optionId = typeof body.optionId === 'string' && UUID_RE.test(body.optionId)
-    ? body.optionId
-    : null;
-  if (!optionId) return json({ error: 'invalid option' }, 400);
-
   const poll = await getPollWithOptions(env.DB, code, false);
   if (!poll) return json({ error: 'poll not found' }, 404);
   if (poll.kind !== 'choice') return json({ error: 'poll is not a choice question' }, 400);
   if (poll.status !== 'open') return json({ error: 'poll is not open' }, 409);
-  if (!poll.options.some((option) => option.id === optionId)) {
-    return json({ error: 'invalid option' }, 400);
+
+  // Single choice: {optionId}. Ranked (rankSize > 1): {optionIds} in place
+  // order, exactly rankSize distinct options of this poll.
+  let ranked: string[] | null = null;
+  let optionId: string | null;
+  if (poll.rankSize > 1) {
+    const ids = body.optionIds;
+    if (
+      !Array.isArray(ids) || ids.length !== poll.rankSize
+      || !ids.every((id) => typeof id === 'string' && UUID_RE.test(id) && poll.options.some((option) => option.id === id))
+      || new Set(ids).size !== ids.length
+    ) {
+      return json({ error: 'invalid ranking' }, 400);
+    }
+    ranked = ids as string[];
+    optionId = ranked[0];
+  } else {
+    optionId = typeof body.optionId === 'string' && UUID_RE.test(body.optionId) ? body.optionId : null;
+    if (!optionId || !poll.options.some((option) => option.id === optionId)) {
+      return json({ error: 'invalid option' }, 400);
+    }
   }
 
   const cookieName = voterCookieName(url);
@@ -828,13 +861,27 @@ async function createPublicVote(
     : serializeCookie(cookieName, voterToken, VOTER_COOKIE_SECONDS, url);
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const result = await env.DB.prepare(
-      `INSERT OR IGNORE INTO poll_votes (id, poll_id, option_id, voter_hash)
-       SELECT ?1, p.id, o.id, ?2
-         FROM polls p
-         JOIN poll_options o ON o.poll_id = p.id AND o.id = ?3
-        WHERE p.code = ?4 AND p.status = 'open'`,
-    ).bind(crypto.randomUUID(), voterHash, optionId, code).run();
+    const voteId = crypto.randomUUID();
+    // One poll_votes row per ballot (1st place), so UNIQUE (poll_id,
+    // voter_hash) still means one ballot per browser. The places are only
+    // written if that row went in; the batch is a single transaction.
+    const statements = [
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO poll_votes (id, poll_id, option_id, voter_hash)
+         SELECT ?1, p.id, o.id, ?2
+           FROM polls p
+           JOIN poll_options o ON o.poll_id = p.id AND o.id = ?3
+          WHERE p.code = ?4 AND p.status = 'open'`,
+      ).bind(voteId, voterHash, optionId, code),
+      ...(ranked ?? []).map((rankedOptionId, index) =>
+        env.DB.prepare(
+          `INSERT INTO poll_vote_ranks (vote_id, poll_id, option_id, rank)
+           SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM poll_votes WHERE id = ?1)`,
+        ).bind(voteId, poll.id, rankedOptionId, index + 1),
+      ),
+    ];
+    const results = (await env.DB.batch(statements)) as D1Result[];
+    const result = results[0];
     if ((result.meta?.changes ?? 0) === 1) {
       return json(
         { voted: true },
@@ -1370,6 +1417,7 @@ function buildAdminGroups(rows: Record<string, unknown>[]): Record<string, unkno
         status: String(row.status),
         kind: String(row.kind ?? 'choice'),
         maxLength: row.max_length === null || row.max_length === undefined ? null : Number(row.max_length),
+        rankSize: Number(row.rank_size ?? 1),
         createdAt: String(row.poll_created_at),
         updatedAt: String(row.updated_at),
         openedAt: row.opened_at === null ? null : String(row.opened_at),
@@ -1388,6 +1436,7 @@ function buildAdminGroups(rows: Record<string, unknown>[]): Record<string, unkno
       label: String(row.label),
       position: Number(row.position),
       count,
+      points: Number(row.points ?? 0),
     });
     poll.total += count;
   }
@@ -1399,11 +1448,13 @@ async function getAdminPoll(db: D1Database, pollId: string): Promise<Record<stri
   const result = await db.prepare(
     `SELECT g.id AS group_id, g.code AS group_code, g.title AS group_title,
             g.created_at AS group_created_at,
-            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length,
+            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length, p.rank_size,
             p.created_at AS poll_created_at, p.updated_at, p.opened_at, p.closed_at,
             o.id AS option_id, o.label, o.position,
             (SELECT COUNT(*) FROM poll_votes v
              WHERE v.poll_id = p.id AND v.option_id = o.id) AS vote_count,
+            (SELECT COALESCE(SUM(p.rank_size + 1 - r.rank), 0) FROM poll_vote_ranks r
+             WHERE r.poll_id = p.id AND r.option_id = o.id) AS points,
             (SELECT COUNT(*) FROM poll_text_answers t
              WHERE t.poll_id = p.id) AS response_count
        FROM polls p
@@ -1433,11 +1484,12 @@ async function getPollWithOptions(
   status: PollStatus;
   kind: PollKind;
   maxLength: number | null;
+  rankSize: number;
   options: Array<Record<string, unknown> & { id: string }>;
 }) | null> {
   const poll = await db.prepare(
     `SELECT p.id, p.group_id, g.title AS group_title, p.code, p.question, p.status,
-            p.kind, p.max_length, p.opened_at, p.closed_at
+            p.kind, p.max_length, p.rank_size, p.opened_at, p.closed_at
        FROM polls p JOIN poll_groups g ON g.id = p.group_id
       WHERE p.code = ?1${includeCounts ? " AND p.status = 'closed'" : ''}`,
   ).bind(code).first<{
@@ -1449,6 +1501,7 @@ async function getPollWithOptions(
     status: PollStatus;
     kind: PollKind;
     max_length: number | null;
+    rank_size: number | null;
     opened_at: string | null;
     closed_at: string | null;
   }>();
@@ -1463,6 +1516,7 @@ async function getPollWithOptions(
     status: poll.status,
     kind: poll.kind,
     maxLength: poll.max_length === null || poll.max_length === undefined ? null : Number(poll.max_length),
+    rankSize: Number(poll.rank_size ?? 1),
     openedAt: poll.opened_at,
     closedAt: poll.closed_at,
   };
@@ -1477,19 +1531,20 @@ async function getPollWithOptions(
 
   if (includeCounts) {
     const result = await db.prepare(
-      `SELECT o.id, o.label, o.position, COUNT(v.id) AS vote_count
+      `SELECT o.id, o.label, o.position,
+              (SELECT COUNT(*) FROM poll_votes v WHERE v.poll_id = o.poll_id AND v.option_id = o.id) AS vote_count,
+              (SELECT COALESCE(SUM(?2 + 1 - r.rank), 0) FROM poll_vote_ranks r
+                WHERE r.poll_id = o.poll_id AND r.option_id = o.id) AS points
          FROM poll_options o
-         LEFT JOIN poll_votes v ON v.poll_id = o.poll_id AND v.option_id = o.id
         WHERE o.poll_id = ?1
-        GROUP BY o.id, o.label, o.position
         ORDER BY o.position ASC`,
-    ).bind(poll.id).all<PollOptionRow>();
+    ).bind(poll.id, base.rankSize).all<PollOptionRow>();
     const rows = result.results ?? [];
     let total = 0;
     const options = rows.map((row) => {
       const count = Number(row.vote_count ?? 0);
       total += count;
-      return { id: row.id, label: row.label, position: Number(row.position), count };
+      return { id: row.id, label: row.label, position: Number(row.position), count, points: Number(row.points ?? 0) };
     });
     return { ...base, options, total };
   }
@@ -1511,6 +1566,7 @@ function withoutVoteCounts<T extends Record<string, unknown> & { options: Record
   safePoll.options = (poll.options as Record<string, unknown>[]).map((option) => {
     const safeOption = { ...option };
     delete safeOption.count;
+    delete safeOption.points;
     return safeOption;
   });
   return safePoll;

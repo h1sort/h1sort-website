@@ -124,8 +124,12 @@ const welcomeLines = titleLines.map((line) => ({
       errorEs,
       escapeHtml,
       normalizeGroupCode,
+      isRanked,
+      placeLabel,
+      pts,
       pollTotal,
       prefersReducedMotion,
+      rankedRows,
       requestJson,
     } from '../../lib/navidad';
 
@@ -158,6 +162,7 @@ const welcomeLines = titleLines.map((line) => ({
     let heartbeatBusy = false;
     let toastTimer = 0;
     let started = false;
+    let rankPicks: string[] = [];
     let prefetch: Promise<void> | null = null;
 
     const show = (view: HTMLElement) => {
@@ -213,6 +218,23 @@ const welcomeLines = titleLines.map((line) => ({
             <p class="nv-text-count"><strong>${total}</strong> ${total === 1 ? 'respuesta' : 'respuestas'}. Son anónimas y no se muestran.</p>
           </section>`;
       }
+      if (isRanked(poll)) {
+        return `
+          <section class="nv-result-block">
+            ${header}
+            <div class="nv-results">
+              ${rankedRows(poll).map((row) => `
+                <div class="nv-result${row.finalist ? ' is-winner' : ''}">
+                  <div class="nv-result-copy">
+                    <span>${placeLabel(row.place)} · ${escapeHtml(row.label)}</span>
+                    <strong>${pts(row.points)} · ${row.first} 1º</strong>
+                  </div>
+                  <div class="nv-track"><span style="width:${row.percent}%"></span></div>
+                </div>`).join('')}
+            </div>
+            <p class="nv-total">${total} ${total === 1 ? 'voto' : 'votos'} · 1º = ${poll.rankSize} pts, último lugar = 1 pt</p>
+          </section>`;
+      }
       const top = Math.max(0, ...poll.options.map((option) => option.count ?? 0));
       return `
         <section class="nv-result-block">
@@ -261,6 +283,25 @@ const welcomeLines = titleLines.map((line) => ({
         return;
       }
 
+      if (isRanked(poll)) {
+        rankPicks = [];
+        const size = poll.rankSize ?? 1;
+        roomLead.textContent = `Toca ${size} proyectos en orden: tu 1º, 2º${size > 2 ? ` y ${size}º` : ''} lugar. Toca de nuevo para quitar.`;
+        voteForm.innerHTML = `
+          <div class="nv-options" role="group" aria-label="Opciones para ordenar">
+            ${poll.options.map((option) => `
+              <button class="nv-option nv-rank-option" type="button" data-rank-option="${option.id}" aria-pressed="false">
+                <span class="nv-option-mark" aria-hidden="true"></span>
+                <span class="nv-option-label">${escapeHtml(option.label)}</span>
+                <span class="nv-rank-points" aria-hidden="true"></span>
+              </button>`).join('')}
+          </div>
+          <p class="nv-rank-count" data-rank-count aria-live="polite">0 de ${size} lugares</p>
+          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar mi top ${size}</button>`;
+        updateRankBallot(poll);
+        return;
+      }
+
       roomLead.textContent = 'Toca una opción y confirma tu voto.';
       voteForm.innerHTML = `
         <fieldset class="nv-options">
@@ -275,6 +316,33 @@ const welcomeLines = titleLines.map((line) => ({
         </fieldset>
         <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar</button>`;
     }
+
+    function updateRankBallot(poll: Poll) {
+      const size = poll.rankSize ?? 1;
+      voteForm.querySelectorAll<HTMLButtonElement>('[data-rank-option]').forEach((button, index) => {
+        const place = rankPicks.indexOf(button.dataset.rankOption!) + 1;
+        button.setAttribute('aria-pressed', String(place > 0));
+        button.classList.toggle('is-picked', place > 0);
+        button.dataset.place = String(place);
+        button.disabled = place === 0 && rankPicks.length >= size;
+        button.querySelector('.nv-option-mark')!.textContent = place ? placeLabel(place) : LETTERS[index] ?? String(index + 1);
+        button.querySelector('.nv-rank-points')!.textContent = place ? `${pts(size + 1 - place)}` : '';
+      });
+      const counter = voteForm.querySelector<HTMLElement>('[data-rank-count]');
+      if (counter) counter.textContent = `${rankPicks.length} de ${size} lugares`;
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
+      if (submit) submit.disabled = rankPicks.length !== size;
+    }
+
+    voteForm.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-rank-option]');
+      if (!button || !activePoll || voteForm.getAttribute('aria-busy') === 'true') return;
+      const id = button.dataset.rankOption!;
+      const at = rankPicks.indexOf(id);
+      if (at >= 0) rankPicks.splice(at, 1);
+      else if (rankPicks.length < (activePoll.rankSize ?? 1)) rankPicks.push(id);
+      updateRankBallot(activePoll);
+    });
 
     function renderIdle(polls: Poll[], justVoted: boolean) {
       activePoll = null;
@@ -416,6 +484,10 @@ const welcomeLines = titleLines.map((line) => ({
         if (!text) return;
         path = `/api/polls/public/${encodeURIComponent(poll.code)}/answers`;
         body = { body: text };
+      } else if (isRanked(poll)) {
+        if (rankPicks.length !== (poll.rankSize ?? 1)) return;
+        path = `/api/polls/public/${encodeURIComponent(poll.code)}/votes`;
+        body = { optionIds: [...rankPicks] };
       } else {
         const optionId = formData.get('optionId');
         if (!optionId) return;
@@ -442,7 +514,8 @@ const welcomeLines = titleLines.map((line) => ({
         voteForm.removeAttribute('aria-busy');
         submit.disabled = false;
         submit.removeAttribute('aria-busy');
-        submit.textContent = poll.kind === 'text' ? 'Enviar respuesta' : 'Votar';
+        submit.textContent = poll.kind === 'text' ? 'Enviar respuesta' : isRanked(poll) ? `Votar mi top ${poll.rankSize}` : 'Votar';
+        if (isRanked(poll)) updateRankBallot(poll);
         setMessage('roomMessage', errorEs(error, 'No se pudo registrar. Intenta de nuevo.'), true);
       }
     });
@@ -773,6 +846,13 @@ const welcomeLines = titleLines.map((line) => ({
   .nv-option:has(input:checked) { border-color: var(--nv-red); background: var(--nv-red-soft); }
   .nv-option:has(input:checked) .nv-option-mark { background: var(--nv-red); color: var(--nv-white); }
   .nv-option:has(input:checked) .nv-option-check { opacity: 1; transform: scale(1); }
+  .nv-rank-option { width: 100%; text-align: left; font: inherit; color: inherit; }
+  .nv-rank-option:disabled { opacity: 0.45; cursor: default; }
+  .nv-rank-option.is-picked { border-color: var(--nv-red); background: var(--nv-red-soft); }
+  .nv-rank-option.is-picked .nv-option-mark { background: var(--nv-red); color: var(--nv-white); }
+  .nv-rank-option[data-place='1'] .nv-option-mark { background: var(--nv-gold); color: var(--nv-ink); }
+  .nv-rank-points { font-family: var(--nv-mono); font-size: 0.78rem; color: var(--nv-red-deep); white-space: nowrap; }
+  .nv-rank-count { margin-top: 0.9rem; font-family: var(--nv-mono); font-size: 0.8rem; color: var(--nv-muted); text-align: center; }
   .nv-submit { margin-top: 1.1rem; min-height: 3.4rem; font-size: 1.05rem; }
 
   .nv-answer { min-height: 8rem; font-size: 1.05rem; }
