@@ -170,8 +170,9 @@ const welcomeLines = titleLines.map((line) => ({
       element.classList.toggle('is-error', error);
     };
 
-    const signatureOf = (polls: { id: string; status: string }[]) =>
-      polls.map((poll) => `${poll.id}:${poll.status}`).join(',');
+    // Status changes and edits (renamed question or options) both count.
+    const signatureOf = (polls: { id: string; status: string; updatedAt?: string }[]) =>
+      polls.map((poll) => `${poll.id}:${poll.status}:${poll.updatedAt ?? ''}`).join(',');
 
     const chip = (text: string, tone: 'open' | 'closed' | 'draft' | '' = '') => {
       roomChip.textContent = text;
@@ -318,7 +319,6 @@ const welcomeLines = titleLines.map((line) => ({
     async function loadGroup(justVoted = false, display = true) {
       const data = await requestGroup();
       group = data.group;
-      stateSignature = signatureOf(group.polls);
       if (display) render(justVoted);
     }
 
@@ -338,14 +338,19 @@ const welcomeLines = titleLines.map((line) => ({
       if (!started || !groupCode || document.hidden || heartbeatBusy) return;
       heartbeatBusy = true;
       try {
-        const state = await requestJson<{ polls: { id: string; status: string }[] }>(
+        const state = await requestJson<{ polls: { id: string; status: string; updatedAt?: string }[] }>(
           `/api/polls/public/groups/${encodeURIComponent(groupCode)}/state`,
         );
         const signature = signatureOf(state.polls);
+        // Compared only heartbeat to heartbeat (the full group has no edit
+        // times), so the first beat after load may refetch once.
         if (signature !== stateSignature) {
           const typing = activePoll && state.polls.some((poll) => poll.id === activePoll!.id && poll.status === 'open');
           // Someone mid-answer keeps their screen; the vote reloads the group.
-          if (!typing) await loadGroup();
+          if (!typing) {
+            await loadGroup();
+            stateSignature = signature;
+          }
         }
         scheduleHeartbeat();
       } catch {

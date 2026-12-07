@@ -509,26 +509,91 @@ async function updateAdminPoll(
   } catch (error) {
     return bodyErrorResponse(error);
   }
+  // Any of: status, question (text), options [{id, label}] (renames only:
+  // ids stay, so votes already cast stay attached to the renamed option).
+  const hasStatus = body.status !== undefined;
+  const hasQuestion = body.question !== undefined;
+  const hasOptions = body.options !== undefined;
+  if (!hasStatus && !hasQuestion && !hasOptions) return json({ error: 'nothing to update' }, 400);
+
   const status = body.status;
-  if (status !== 'draft' && status !== 'open' && status !== 'closed') {
+  if (hasStatus && status !== 'draft' && status !== 'open' && status !== 'closed') {
     return json({ error: 'invalid status' }, 400);
   }
 
-  await env.DB.prepare(
-    `UPDATE polls
-        SET status = ?1,
-            opened_at = CASE
-              WHEN ?1 = 'draft' THEN NULL
-              WHEN ?1 = 'open' THEN CASE WHEN status = 'open' THEN opened_at ELSE datetime('now') END
-              ELSE COALESCE(opened_at, datetime('now'))
-            END,
-            closed_at = CASE
-              WHEN ?1 = 'closed' THEN CASE WHEN status = 'closed' THEN closed_at ELSE datetime('now') END
-              ELSE NULL
-            END,
-            updated_at = datetime('now')
-      WHERE id = ?2`,
-  ).bind(status, pollId).run();
+  let question: string | null = null;
+  if (hasQuestion) {
+    question = boundedText(body.question, 500);
+    if (!question) return json({ error: 'invalid question' }, 400);
+  }
+
+  let renames: { id: string; label: string }[] = [];
+  if (hasOptions || hasQuestion) {
+    const existing = await env.DB.prepare(
+      `SELECT p.kind, o.id, o.label FROM polls p
+         LEFT JOIN poll_options o ON o.poll_id = p.id
+        WHERE p.id = ?1`,
+    ).bind(pollId).all<{ kind: string; id: string | null; label: string | null }>();
+    const rows = existing.results ?? [];
+    if (!rows.length) return json({ error: 'poll not found' }, 404);
+
+    if (hasOptions) {
+      if (rows[0].kind !== 'choice' || !Array.isArray(body.options) || body.options.length > 8) {
+        return json({ error: 'invalid options' }, 400);
+      }
+      const current = new Map(rows.filter((row) => row.id).map((row) => [row.id as string, row.label as string]));
+      const next = new Map(current);
+      for (const entry of body.options as unknown[]) {
+        if (!entry || typeof entry !== 'object') return json({ error: 'invalid options' }, 400);
+        const { id, label } = entry as { id?: unknown; label?: unknown };
+        const text = boundedText(label, 120);
+        if (typeof id !== 'string' || !current.has(id) || !text) return json({ error: 'invalid options' }, 400);
+        next.set(id, text);
+      }
+      const keys = [...next.values()].map((label) => label.toLocaleLowerCase('en-US'));
+      if (new Set(keys).size !== keys.length) return json({ error: 'option labels must be unique' }, 400);
+      renames = [...next].filter(([id, label]) => current.get(id) !== label).map(([id, label]) => ({ id, label }));
+    }
+  }
+
+  const statements: D1PreparedStatement[] = [];
+  if (question !== null || renames.length) {
+    // updated_at also feeds the public state heartbeat, so open phones
+    // refetch and show the new names.
+    statements.push(env.DB.prepare(
+      `UPDATE polls SET question = COALESCE(?1, question), updated_at = datetime('now') WHERE id = ?2`,
+    ).bind(question, pollId));
+  }
+  // Two passes so swapping two names never trips UNIQUE(poll_id, label).
+  for (const rename of renames) {
+    statements.push(env.DB.prepare(
+      `UPDATE poll_options SET label = ?1 WHERE id = ?2 AND poll_id = ?3`,
+    ).bind(`~${rename.id}`, rename.id, pollId));
+  }
+  for (const rename of renames) {
+    statements.push(env.DB.prepare(
+      `UPDATE poll_options SET label = ?1 WHERE id = ?2 AND poll_id = ?3`,
+    ).bind(rename.label, rename.id, pollId));
+  }
+  if (statements.length) await env.DB.batch(statements);
+
+  if (hasStatus) {
+    await env.DB.prepare(
+      `UPDATE polls
+          SET status = ?1,
+              opened_at = CASE
+                WHEN ?1 = 'draft' THEN NULL
+                WHEN ?1 = 'open' THEN CASE WHEN status = 'open' THEN opened_at ELSE datetime('now') END
+                ELSE COALESCE(opened_at, datetime('now'))
+              END,
+              closed_at = CASE
+                WHEN ?1 = 'closed' THEN CASE WHEN status = 'closed' THEN closed_at ELSE datetime('now') END
+                ELSE NULL
+              END,
+              updated_at = datetime('now')
+        WHERE id = ?2`,
+    ).bind(status as PollStatus, pollId).run();
+  }
 
   const poll = await getAdminPoll(env.DB, pollId);
   if (!poll) return json({ error: 'poll not found' }, 404);
@@ -671,13 +736,13 @@ async function getPublicGroupState(env: Env, rawCode: string): Promise<Response>
   if (!group) return json({ error: 'group not found' }, 404);
 
   const result = await env.DB.prepare(
-    `SELECT id, status FROM polls
+    `SELECT id, status, updated_at FROM polls
       WHERE group_id = ?1 AND status != 'draft'
       ORDER BY rowid ASC`,
-  ).bind(group.id).all<{ id: string; status: PollStatus }>();
+  ).bind(group.id).all<{ id: string; status: PollStatus; updated_at: string }>();
 
   return json({
-    polls: (result.results ?? []).map((row) => ({ id: row.id, status: row.status })),
+    polls: (result.results ?? []).map((row) => ({ id: row.id, status: row.status, updatedAt: row.updated_at })),
   }, 200);
 }
 
