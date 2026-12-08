@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import NavidadSnow from '../../components/NavidadSnow.astro';
 import NavidadLights from '../../components/NavidadLights.astro';
 import NavidadBrand from '../../components/NavidadBrand.astro';
-import { EVENT } from '../../lib/navidad';
+import { EVENT, MAX_POLL_OPTIONS } from '../../lib/navidad';
 import '../../styles/navidad.css';
 
 const stageKeys = [
@@ -140,7 +140,7 @@ const stageKeys = [
                 <textarea class="nv-input" name="question" maxlength="500" placeholder="¿Qué proyecto merece el primer lugar?" required></textarea>
               </label>
               <label class="nv-field" data-kind="choice">
-                <span>Opciones, una por línea (2 a 8)</span>
+                <span>Opciones, una por línea (2 a {MAX_POLL_OPTIONS})</span>
                 <textarea class="nv-input" name="labels" placeholder="Proyecto 1&#10;Proyecto 2&#10;Proyecto 3"></textarea>
               </label>
               <label class="nv-field" data-kind="choice">
@@ -217,6 +217,9 @@ const stageKeys = [
       requestJson,
       voterUrl,
       EVENT,
+      MAX_POLL_OPTIONS,
+      optionLetter,
+      bonusNote,
     } from '../../lib/navidad';
 
     const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -237,7 +240,7 @@ const stageKeys = [
     const STORAGE_KEY = 'navidad-admin-group';
     const DASH_REFRESH_MS = 8000;
     const STAGE_REFRESH_MS = 4000;
-    const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const DENSE_STAGE_OPTIONS = 10;
 
     let groups: PollGroup[] = [];
     let selectedId = '';
@@ -249,6 +252,10 @@ const stageKeys = [
     let lastSync = 0;
     let controlsTimer = 0;
     let editingPollId = '';
+    // "Ver votos": one question's ballots with voter names, kept open (and
+    // refreshed) across the live refresh.
+    let votesPollId = '';
+    const votesCache = new Map<string, string>();
 
     const store = {
       get(): string { try { return localStorage.getItem(STORAGE_KEY) ?? ''; } catch { return ''; } },
@@ -392,10 +399,13 @@ const stageKeys = [
               ${actions}
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-project="${index}">Proyectar esta</button>
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-edit="${poll.id}">Editar</button>
+              <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-votes="${poll.id}" aria-expanded="${votesPollId === poll.id}">${votesPollId === poll.id ? 'Ocultar votos' : 'Ver votos'}</button>
               <button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-delete-poll="${poll.id}">Eliminar</button>
             </div>
+            ${votesPollId === poll.id ? `<div class="nv-votes" data-votes-panel="${poll.id}">${votesCache.get(poll.id) ?? '<p class="nv-hint">Cargando votos...</p>'}</div>` : ''}
           </li>`;
       }).join('') : '<li class="nv-poll-empty">Aún no hay preguntas. Agrega la primera abajo.</li>';
+      if (votesPollId && polls.some((poll) => poll.id === votesPollId)) void loadVotes(votesPollId);
     }
 
     function editFormMarkup(poll: Poll) {
@@ -409,18 +419,18 @@ const stageKeys = [
             <div class="nv-edit-options">
               ${poll.options.map((option, index) => `
                 <div class="nv-field nv-edit-option">
-                  <span>Opción ${LETTERS[index] ?? index + 1}${option.count ? ` · ${option.count} ${option.count === 1 ? 'voto' : 'votos'}` : ''}</span>
+                  <span>Opción ${optionLetter(index)}${option.count ? ` · ${option.count} ${option.count === 1 ? 'voto' : 'votos'}` : ''}</span>
                   <div class="nv-edit-option-row">
-                    <input class="nv-input" name="option" data-option-id="${option.id}" maxlength="120" required value="${escapeHtml(option.label)}" aria-label="Opción ${LETTERS[index] ?? index + 1}" />
+                    <input class="nv-input" name="option" data-option-id="${option.id}" maxlength="120" required value="${escapeHtml(option.label)}" aria-label="Opción ${optionLetter(index)}" />
                     <button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-remove-option="${option.id}" ${poll.options.length <= Math.max(2, poll.rankSize ?? 1) ? 'disabled title="Mínimo de opciones"' : ''}>Quitar</button>
                   </div>
                 </div>`).join('')}
             </div>
-            ${poll.options.length < 8 ? `
+            ${poll.options.length < MAX_POLL_OPTIONS ? `
               <div class="nv-edit-add">
                 <input class="nv-input" data-new-option maxlength="120" placeholder="Nueva opción, p. ej. Proyecto · Responsable" aria-label="Nueva opción" />
                 <button class="nv-btn nv-btn-pine nv-btn-sm" type="button" data-add-option>Agregar opción</button>
-              </div>` : '<p class="nv-hint">Máximo 8 opciones.</p>'}` : ''}
+              </div>` : `<p class="nv-hint">Máximo ${MAX_POLL_OPTIONS} opciones.</p>`}` : ''}
           <p class="nv-hint">Renombrar no toca los votos. Agregar o quitar se aplica al momento (guarda antes los nombres que hayas cambiado). Quitar una opción borra sus votos; en un ranking, esas boletas suben sus otros lugares.</p>
           <div class="nv-btn-row">
             <button class="nv-btn nv-btn-sm" type="submit">Guardar cambios</button>
@@ -523,13 +533,50 @@ const stageKeys = [
       renderDashboard();
     }
 
+    interface PollVote { name: string | null; createdAt: string; optionIds?: string[]; body?: string }
+
+    function votesMarkup(poll: Poll, votes: PollVote[]) {
+      if (!votes.length) return '<p class="nv-hint">Todavía no hay votos.</p>';
+      const options = [...poll.options].sort((left, right) => left.position - right.position);
+      const optionText = (id: string) => {
+        const index = options.findIndex((option) => option.id === id);
+        return index < 0 ? 'Opción eliminada' : escapeHtml(options[index].label);
+      };
+      const time = (value: string) => new Date(`${value.replace(' ', 'T')}Z`).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+      return `
+        <p class="nv-votes-title">${votes.length} ${votes.length === 1 ? 'voto' : 'votos'} con nombre de quien votó</p>
+        <ol class="nv-votes-list">
+          ${votes.map((vote) => `
+            <li>
+              <strong>${vote.name ? escapeHtml(vote.name) : '<em>Sin nombre</em>'}</strong>
+              <span>${vote.body !== undefined
+                ? escapeHtml(vote.body)
+                : (vote.optionIds ?? []).map((id, place) => `${(vote.optionIds ?? []).length > 1 ? `${placeLabel(place + 1)} ` : ''}${optionText(id)}`).join(' · ')}</span>
+              <time>${time(vote.createdAt)}</time>
+            </li>`).join('')}
+        </ol>`;
+    }
+
+    async function loadVotes(pollId: string) {
+      const poll = groups.flatMap((group) => group.polls).find((candidate) => candidate.id === pollId);
+      if (!poll) return;
+      try {
+        const data = await requestJson<{ votes: PollVote[] }>(`/api/polls/admin/polls/${encodeURIComponent(pollId)}/votes`);
+        votesCache.set(pollId, votesMarkup(poll, data.votes));
+      } catch (error) {
+        votesCache.set(pollId, `<p class="nv-hint">${escapeHtml(errorEs(error, 'No se pudieron cargar los votos.'))}</p>`);
+      }
+      const panel = pollList.querySelector<HTMLElement>(`[data-votes-panel="${pollId}"]`);
+      if (panel && votesPollId === pollId) panel.innerHTML = votesCache.get(pollId)!;
+    }
+
     function adminBars(poll: Poll) {
       if (isRanked(poll)) {
         return `
           <div class="nv-results">
             ${rankedRows(poll).map((row) => `
               <div class="nv-result${poll.status === 'closed' && row.finalist ? ' is-winner' : ''}">
-                <div class="nv-result-copy"><span>${placeLabel(row.place)} · ${escapeHtml(row.label)}</span><strong>${pts(row.points)} · ${row.first} 1º</strong></div>
+                <div class="nv-result-copy"><span>${placeLabel(row.place)} · ${escapeHtml(row.label)}</span><strong>${pts(row.points)}${bonusNote(row)} · ${row.first} 1º</strong></div>
                 <div class="nv-track"><span style="width:${row.percent}%"></span></div>
               </div>`).join('')}
           </div>`;
@@ -597,6 +644,11 @@ const stageKeys = [
       controls.querySelector<HTMLButtonElement>('[data-stage="next"]')!.disabled = stageIndex >= polls.length - 1;
 
       stage.classList.toggle('is-results', poll?.status === 'closed' && poll.kind === 'choice');
+      // Many options: a denser grid and compact bars, so 30 fit on 1920x1080.
+      const dense = poll?.kind === 'choice' && poll.options.length > DENSE_STAGE_OPTIONS;
+      stage.classList.toggle('is-dense', dense);
+      const step = dense ? 45 : 140;
+      const resultRows = poll ? Math.ceil(poll.options.length / 2) : 0;
       const key = poll ? `${poll.id}:${poll.status}` : `welcome:${group.id}`;
 
       if (key === stageKey) {
@@ -630,8 +682,8 @@ const stageKeys = [
           ${isRanked(poll) ? rankHint(poll.rankSize ?? 1) : ''}
           ${poll.kind === 'choice' ? `
             <ul class="nv-stage-options">
-              ${poll.options.map((option, index) => `<li><span>${LETTERS[index] ?? index + 1}</span>${escapeHtml(option.label)}</li>`).join('')}
-            </ul>` : '<p class="nv-stage-lead">Respuesta libre desde tu celular. Es anónima.</p>'}
+              ${poll.options.map((option, index) => `<li><span>${optionLetter(index)}</span>${escapeHtml(option.label)}</li>`).join('')}
+            </ul>` : '<p class="nv-stage-lead">Respuesta libre desde tu celular.</p>'}
           <p class="nv-stage-counter"><strong data-live-total>${pollTotal(poll)}</strong> <span data-live-unit></span></p>`;
         updateStageNumbers(poll);
         return;
@@ -644,7 +696,7 @@ const stageKeys = [
           <p class="nv-stage-eyebrow">${position} · Votación cerrada</p>
           <h1 class="nv-stage-question">${escapeHtml(poll.question)}</h1>
           <p class="nv-stage-counter"><strong>${total}</strong> ${total === 1 ? 'respuesta' : 'respuestas'}</p>
-          <p class="nv-stage-lead">Gracias. Las respuestas son anónimas.</p>`;
+          <p class="nv-stage-lead">Gracias por responder.</p>`;
         return;
       }
       if (isRanked(poll)) {
@@ -652,15 +704,15 @@ const stageKeys = [
         stageMain.innerHTML = `
           <p class="nv-stage-eyebrow">${position} · Finalistas</p>
           <h1 class="nv-stage-question is-compact">${escapeHtml(poll.question)}</h1>
-          <div class="nv-stage-results">
+          <div class="nv-stage-results" style="--rows:${resultRows}">
             ${rankedRows(poll).map((row, index) => `
-              <div class="nv-stage-bar${row.finalist ? ' is-winner' : ''}" style="--delay:${index * 140}ms">
+              <div class="nv-stage-bar${row.finalist ? ' is-winner' : ''}" style="--delay:${index * step}ms">
                 <div class="nv-stage-bar-copy">
                   <span>${row.finalist ? star : ''}${placeLabel(row.place)} · ${escapeHtml(row.label)}</span>
                   <strong>${row.points}</strong>
                 </div>
                 <div class="nv-stage-track"><span data-width="${row.percent}"></span></div>
-                <small>${pts(row.points)} · ${row.first} ${row.first === 1 ? 'primer lugar' : 'primeros lugares'}</small>
+                <small>${pts(row.points)}${bonusNote(row)} · ${row.first} ${row.first === 1 ? 'primer lugar' : 'primeros lugares'}</small>
               </div>`).join('')}
           </div>
           <p class="nv-stage-total">${total} ${total === 1 ? 'voto' : 'votos'} · 1º = ${poll.rankSize} pts</p>`;
@@ -675,13 +727,13 @@ const stageKeys = [
       stageMain.innerHTML = `
         <p class="nv-stage-eyebrow">${position} · Resultados</p>
         <h1 class="nv-stage-question is-compact">${escapeHtml(poll.question)}</h1>
-        <div class="nv-stage-results">
+        <div class="nv-stage-results" style="--rows:${resultRows}">
           ${ranked.map((option, index) => {
             const count = option.count ?? 0;
             const percentage = total ? Math.round(count / total * 100) : 0;
             const winner = top > 0 && count === top;
             return `
-              <div class="nv-stage-bar${winner ? ' is-winner' : ''}" style="--delay:${index * 140}ms">
+              <div class="nv-stage-bar${winner ? ' is-winner' : ''}" style="--delay:${index * step}ms">
                 <div class="nv-stage-bar-copy">
                   <span>${winner ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>' : ''}${escapeHtml(option.label)}</span>
                   <strong>${percentage}%</strong>
@@ -873,6 +925,11 @@ const stageKeys = [
       }
       if (target.dataset.project !== undefined) { openStage(Number(target.dataset.project)); return; }
       if (target.dataset.edit) { startEdit(target.dataset.edit); return; }
+      if (target.dataset.votes) {
+        votesPollId = votesPollId === target.dataset.votes ? '' : target.dataset.votes;
+        renderDashboard();
+        return;
+      }
       if (target.dataset.deletePoll) { void deletePoll(target as HTMLButtonElement, target.dataset.deletePoll); return; }
       if (target.dataset.removeOption) { void removeOption(target as HTMLButtonElement, target.dataset.removeOption); return; }
       if (target.hasAttribute('data-add-option')) { void addOption(target as HTMLButtonElement); return; }
@@ -1038,6 +1095,13 @@ const stageKeys = [
   .nv-poll-index { font-family: var(--nv-mono); font-size: 0.8rem; color: var(--nv-muted); margin-right: 0.2rem; }
   .nv-poll-count { margin-left: auto; font-size: 0.9rem; color: var(--nv-muted); }
   .nv-poll-count strong { font-family: var(--nv-display); font-size: 1.3rem; color: var(--nv-ink); }
+  .nv-votes { margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px dashed rgba(36, 27, 27, 0.18); }
+  .nv-votes-title { margin-bottom: 0.5rem; font-family: var(--nv-mono); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--nv-muted); }
+  .nv-votes-list { display: grid; gap: 0.35rem; max-height: 22rem; overflow-y: auto; padding: 0; list-style: none; }
+  .nv-votes-list li { display: grid; grid-template-columns: minmax(7rem, 0.8fr) minmax(0, 2fr) auto; gap: 0.75rem; align-items: baseline; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(36, 27, 27, 0.04); font-size: 0.86rem; }
+  .nv-votes-list strong { overflow-wrap: anywhere; }
+  .nv-votes-list em { font-style: normal; color: var(--nv-muted); }
+  .nv-votes-list time { font-family: var(--nv-mono); font-size: 0.75rem; color: var(--nv-muted); }
   .nv-poll h3 { font-family: var(--nv-display); font-size: 1.25rem; line-height: 1.2; }
   .nv-edit { display: grid; gap: 0.8rem; padding-top: 0.9rem; border-top: 1px dashed var(--nv-rule); }
   .nv-edit textarea.nv-input { min-height: 4.5rem; }
@@ -1130,6 +1194,26 @@ const stageKeys = [
   .nv-stage-controls button[data-stage='prev'], .nv-stage-controls button[data-stage='next'] { width: 2.4rem; padding: 0; font-size: 1.3rem; }
   .nv-stage-pos { min-width: 5.5rem; text-align: center; font-family: var(--nv-mono); font-size: 0.82rem; }
   .nv-stage-keys { display: flex; gap: 0.9rem; flex-basis: 100%; justify-content: center; font-size: 0.72rem; opacity: 0.75; }
+  /* Dense stage: more than DENSE_STAGE_OPTIONS options (up to MAX_POLL_OPTIONS). */
+  .nv-stage.is-dense .nv-stage-body { align-items: start; }
+  .nv-stage.is-dense .nv-stage-question { margin: clamp(0.4rem, 1vh, 0.9rem) 0; font-size: clamp(1.5rem, 2.8vw, 3.2rem); }
+  .nv-stage.is-dense .nv-stage-question.is-compact { font-size: clamp(1.3rem, 2.2vw, 2.5rem); }
+  .nv-stage.is-dense .nv-stage-lead { font-size: clamp(0.95rem, 1.3vw, 1.4rem); }
+  .nv-stage.is-dense .nv-stage-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(0.3rem, 0.7vh, 0.6rem) clamp(0.4rem, 0.7vw, 0.8rem); margin: clamp(0.5rem, 1.2vh, 1rem) 0; }
+  .nv-stage.is-dense .nv-stage-options li { gap: 0.6rem; min-width: 0; padding: clamp(0.3rem, 0.7vh, 0.6rem) clamp(0.5rem, 0.8vw, 0.9rem); border-radius: 10px; font-size: clamp(0.85rem, 1.15vw, 1.35rem); line-height: 1.2; }
+  .nv-stage.is-dense .nv-stage-counter strong { font-size: clamp(2rem, 4vw, 4.2rem); }
+  .nv-stage.is-dense .nv-stage-qr { width: clamp(170px, 15vw, 250px); }
+  .nv-stage.is-dense .nv-stage-qr-cta { font-size: clamp(0.95rem, 1.2vw, 1.3rem); }
+  .nv-stage.is-dense .nv-stage-qr-url, .nv-stage.is-dense .nv-stage-qr-code { font-size: clamp(0.68rem, 0.8vw, 0.9rem); }
+  .nv-stage.is-dense .nv-stage-results { grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 15), auto); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(0.25rem, 0.75vh, 0.6rem) clamp(1.2rem, 2.5vw, 3rem); margin-top: clamp(0.4rem, 1vh, 0.9rem); }
+  .nv-stage.is-dense .nv-stage-bar { grid-template-columns: minmax(0, 1fr) clamp(2.6rem, 4vw, 4.6rem); gap: 0.15rem 0.6rem; }
+  .nv-stage.is-dense .nv-stage-bar-copy span { display: block; min-width: 0; font-size: clamp(0.8rem, 1.05vw, 1.25rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nv-stage.is-dense .nv-stage-bar-copy span svg { display: inline-block; width: 1em; height: 1em; margin-right: 0.35em; vertical-align: -0.12em; }
+  .nv-stage.is-dense .nv-stage-bar-copy strong { font-size: clamp(1rem, 1.6vw, 1.9rem); }
+  .nv-stage.is-dense .nv-stage-track { height: clamp(6px, 0.9vh, 11px); }
+  .nv-stage.is-dense .nv-stage-bar small { display: none; }
+  .nv-stage.is-dense .nv-stage-bar.is-winner .nv-stage-bar-copy span { color: var(--nv-gold); font-weight: 700; }
+  .nv-stage.is-dense .nv-stage-total { margin-top: clamp(0.4rem, 1vh, 0.9rem); }
   .nv-stage-keys kbd { font-family: var(--nv-mono); padding: 0.05rem 0.35rem; border-radius: 4px; background: rgba(0, 0, 0, 0.3); }
 
   @media (max-width: 860px) {
@@ -1140,6 +1224,8 @@ const stageKeys = [
     .nv-stage-body { grid-template-columns: 1fr; overflow-y: auto; }
     .nv-stage-qr { width: min(70vw, 300px); justify-self: center; }
     .nv-stage-keys { display: none; }
+    .nv-stage.is-dense .nv-stage-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nv-stage.is-dense .nv-stage-results { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 520px) {
     .nv-admin-top .nv-brand-divider, .nv-admin-top .nv-brand-event { display: none; }
