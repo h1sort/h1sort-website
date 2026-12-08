@@ -8,17 +8,28 @@
 //   Voter (no login):
 //     GET  /api/polls/public/groups/:code          -> { group: PollGroup }  (counts only on closed questions)
 //     GET  /api/polls/public/groups/:code/state    -> { polls: {id, status}[] }  (cheap heartbeat)
-//     POST /api/polls/public/:pollCode/votes   {optionId} | {optionIds} (ranked, 1st first)  -> 201 | 409 already voted / not open
-//     POST /api/polls/public/:pollCode/answers {body}      -> 201 | 409
+//     POST /api/polls/public/:pollCode/votes   {optionId | optionIds (ranked, 1st first), name}  -> 201 | 400 name required | 409 already voted / not open
+//     POST /api/polls/public/:pollCode/answers {body, name}  -> 201 | 400 name required | 409
 //   Host (polls admin session):
 //     POST /api/polls/auth/login {username, password} · POST /api/polls/auth/logout · GET /api/polls/auth/session
 //     GET  /api/polls/admin/groups                  -> { groups: PollGroup[] }  (newest first, live counts)
 //     POST /api/polls/admin/groups {title}
-//     POST /api/polls/admin/groups/:id/polls {question, kind, labels? + rankSize? | maxLength?}
+//     POST /api/polls/admin/groups/:id/polls {question, kind, labels? (2 to MAX_POLL_OPTIONS) + rankSize? (1 to MAX_RANK_SIZE) | maxLength?}
 //     PATCH /api/polls/admin/groups/:id {status: 'open' | 'closed'}
 //     PATCH /api/polls/admin/polls/:id  {status?, question?, options?: {id, label}[]}  (renames keep votes)
 //     DELETE /api/polls/admin/polls/:id  (question + its votes)
 //     POST /api/polls/admin/polls/:id/options {label} · DELETE /api/polls/admin/polls/:id/options/:optionId
+//     GET  /api/polls/admin/polls/:id/votes  -> { votes: {name, createdAt, optionIds? | body?}[] }  (who voted what)
+//   Over the option cap, every route answers 400 {error: 'too many options', max}.
+
+import { MAX_POLL_OPTIONS } from './poll-limits';
+
+export { MAX_POLL_OPTIONS, MAX_RANK_SIZE } from './poll-limits';
+
+/** Option mark: A to Z, then numbers (27, 28, ...). */
+export function optionLetter(index: number): string {
+  return index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
+}
 
 export const EVENT = {
   brand: 'Santander',
@@ -38,8 +49,10 @@ export interface PollOption {
   position: number;
   /** Ballots with this option first (single choice: plain votes). */
   count?: number;
-  /** Ranked questions: N + 1 - place points summed over ballots. */
+  /** Ranked questions: N + 1 - place points summed over ballots, plus bonus. */
   points?: number;
+  /** Host-granted bonus points already included in points (e.g. a late option). */
+  bonus?: number;
 }
 
 export interface Poll {
@@ -71,7 +84,7 @@ export interface PollGroup {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly data: Record<string, unknown> = {}) {
     super(message);
     this.name = 'ApiError';
   }
@@ -93,8 +106,8 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
     throw new ApiError(response.status, 'unexpected response');
   }
   if (!response.ok) {
-    const failure = data as { error?: string };
-    throw new ApiError(response.status, failure.error ?? 'request failed');
+    const failure = (data ?? {}) as { error?: string };
+    throw new ApiError(response.status, failure.error ?? 'request failed', failure as Record<string, unknown>);
   }
   return data as T;
 }
@@ -108,14 +121,13 @@ const ERRORS_ES: Record<string, string> = {
   'invalid ranking': 'Elige tus lugares sin repetir proyecto.',
   'rank size must be between 1 and the number of options': 'Los lugares no pueden ser más que las opciones.',
   'invalid answer': 'Escribe una respuesta.',
+  'name required': 'Escribe tu nombre para votar.',
   'invalid title': 'Escribe un título.',
   'invalid question': 'Escribe la pregunta.',
   'invalid options': 'Revisa los nombres de las opciones.',
   'option labels must be unique': 'Cada opción necesita un nombre distinto.',
-  'a question can have at most 8 options': 'Una pregunta puede tener máximo 8 opciones.',
   'too few options left': 'La pregunta necesita al menos 2 opciones (y no menos que los lugares del ranking).',
   'poll not found': 'Esa pregunta ya no existe. Recarga la página.',
-  'labels must contain 2 to 8 unique options': 'Escribe de 2 a 8 opciones distintas, una por línea.',
   'max length must be between 1 and 500': 'El largo máximo va de 1 a 500 caracteres.',
   'group not found': 'No encontramos esta votación.',
   'too many attempts': 'Demasiados intentos. Espera unos minutos.',
@@ -124,7 +136,14 @@ const ERRORS_ES: Record<string, string> = {
 };
 
 export function errorEs(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) return ERRORS_ES[error.message] ?? fallback;
+  if (error instanceof ApiError) {
+    const max = Number(error.data.max) || MAX_POLL_OPTIONS;
+    if (error.message === 'too many options') return `Una pregunta puede tener máximo ${max} opciones.`;
+    if (error.message === 'labels must contain 2 or more unique options') {
+      return `Escribe de 2 a ${max} opciones distintas, una por línea.`;
+    }
+    return ERRORS_ES[error.message] ?? fallback;
+  }
   return navigator.onLine === false ? 'Sin conexión. Revisa tu red e intenta de nuevo.' : fallback;
 }
 
@@ -199,6 +218,8 @@ export function rankedRows(poll: Poll): RankedRow[] {
 
 export const placeLabel = (place: number) => `${place}º`;
 export const pts = (points: number) => `${points} ${points === 1 ? 'pt' : 'pts'}`;
+/** " (incl. +5 bono)" when an option carries host bonus points. */
+export const bonusNote = (option: { bonus?: number }) => option.bonus ? ` (incl. +${option.bonus} bono)` : '';
 
 export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;

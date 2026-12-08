@@ -6,7 +6,7 @@ import NavidadBrand from '../../components/NavidadBrand.astro';
 import { EVENT } from '../../lib/navidad';
 import '../../styles/navidad.css';
 
-const footerNotes = ['Votación anónima', 'Una respuesta por dispositivo', 'Los resultados se revelan al cerrar cada pregunta'];
+const footerNotes = ['Votas con tu nombre', 'Una respuesta por dispositivo', 'Los resultados se revelan al cerrar cada pregunta'];
 
 // Welcome title, split per letter for the drop-in animation.
 const titleLines = [
@@ -131,6 +131,8 @@ const welcomeLines = titleLines.map((line) => ({
       pollTotal,
       prefersReducedMotion,
       rankedRows,
+      optionLetter,
+      bonusNote,
       requestJson,
     } from '../../lib/navidad';
 
@@ -150,7 +152,6 @@ const welcomeLines = titleLines.map((line) => ({
     const roomProgress = byId<HTMLElement>('roomProgress');
     const roomToast = byId<HTMLElement>('roomToast');
 
-    const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     const HEARTBEAT_MS = 6000;
     const HEARTBEAT_JITTER_MS = 3000;
     const HEARTBEAT_BACKOFF_MS = 15000;
@@ -216,7 +217,7 @@ const welcomeLines = titleLines.map((line) => ({
         return `
           <section class="nv-result-block">
             ${header}
-            <p class="nv-text-count"><strong>${total}</strong> ${total === 1 ? 'respuesta' : 'respuestas'}. Son anónimas y no se muestran.</p>
+            <p class="nv-text-count"><strong>${total}</strong> ${total === 1 ? 'respuesta' : 'respuestas'}. No se muestran en pantalla.</p>
           </section>`;
       }
       if (isRanked(poll)) {
@@ -228,7 +229,7 @@ const welcomeLines = titleLines.map((line) => ({
                 <div class="nv-result${row.finalist ? ' is-winner' : ''}">
                   <div class="nv-result-copy">
                     <span>${placeLabel(row.place)} · ${escapeHtml(row.label)}</span>
-                    <strong>${pts(row.points)} · ${row.first} 1º</strong>
+                    <strong>${pts(row.points)}${bonusNote(row)} · ${row.first} 1º</strong>
                   </div>
                   <div class="nv-track"><span style="width:${row.percent}%"></span></div>
                 </div>`).join('')}
@@ -258,6 +259,35 @@ const welcomeLines = titleLines.map((line) => ({
         </section>`;
     }
 
+    // Voters register a free-text name once per browser before voting; it
+    // goes with every vote and the host sees it next to the ballot.
+    const NAME_KEY = 'navidad-voter-name';
+    const NAME_MAX = 60;
+    const voterName = {
+      get(): string { try { return (localStorage.getItem(NAME_KEY) ?? '').trim(); } catch { return sessionName; } },
+      set(value: string) { sessionName = value; try { localStorage.setItem(NAME_KEY, value); } catch { /* private mode */ } },
+      clear() { sessionName = ''; try { localStorage.removeItem(NAME_KEY); } catch { /* private mode */ } },
+    };
+    let sessionName = '';
+
+    function renderNameStep() {
+      const typed = voteForm.querySelector<HTMLInputElement>('input[name="voterName"]')?.value ?? '';
+      roomLead.textContent = 'Antes de votar, escribe tu nombre. Quien organiza lo verá junto con tu voto.';
+      voteForm.dataset.step = 'name';
+      voteForm.innerHTML = `
+        <label class="nv-field">
+          <span>Tu nombre</span>
+          <input class="nv-input" name="voterName" maxlength="${NAME_MAX}" autocomplete="name" placeholder="Nombre y apellido" required value="${escapeHtml(typed)}" />
+        </label>
+        <div class="nv-ballot-bar">
+          <button class="nv-btn nv-btn-block nv-submit" type="submit"${typed.trim() ? '' : ' disabled'}>Continuar</button>
+        </div>`;
+    }
+
+    function voterAsMarkup() {
+      return `<p class="nv-voter-as">Votas como <strong>${escapeHtml(voterName.get())}</strong> · <button type="button" data-change-name>Cambiar</button></p>`;
+    }
+
     function renderQuestion(poll: Poll, polls: Poll[]) {
       activePoll = poll;
       const position = polls.indexOf(poll) + 1;
@@ -268,6 +298,12 @@ const welcomeLines = titleLines.map((line) => ({
       voteForm.removeAttribute('aria-busy');
       renderProgress(polls);
 
+      if (!voterName.get()) {
+        renderNameStep();
+        return;
+      }
+      delete voteForm.dataset.step;
+
       if (poll.kind === 'text') {
         const maxLength = poll.maxLength ?? 500;
         roomLead.textContent = 'Escribe una respuesta corta.';
@@ -277,10 +313,11 @@ const welcomeLines = titleLines.map((line) => ({
             <textarea class="nv-input nv-answer" name="body" maxlength="${maxLength}" required></textarea>
           </label>
           <div class="nv-answer-meta">
-            <span>Sin nombres ni datos personales</span>
+            <span>Quien organiza verá tu nombre</span>
             <span data-counter>0 / ${maxLength}</span>
           </div>
-          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Enviar respuesta</button>`;
+          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Enviar respuesta</button>
+          ${voterAsMarkup()}`;
         return;
       }
 
@@ -297,8 +334,11 @@ const welcomeLines = titleLines.map((line) => ({
                 <span class="nv-rank-points" aria-hidden="true"></span>
               </button>`).join('')}
           </div>
-          <p class="nv-rank-count" data-rank-count aria-live="polite">0 de ${size} lugares</p>
-          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar mi top ${size}</button>`;
+          <div class="nv-ballot-bar">
+            <p class="nv-rank-count" data-rank-count aria-live="polite">0 de ${size} lugares</p>
+            <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar mi top ${size}</button>
+          </div>
+          ${voterAsMarkup()}`;
         updateRankBallot(poll);
         return;
       }
@@ -310,12 +350,15 @@ const welcomeLines = titleLines.map((line) => ({
           ${poll.options.map((option, index) => `
             <label class="nv-option">
               <input type="radio" name="optionId" value="${option.id}" />
-              <span class="nv-option-mark" aria-hidden="true">${LETTERS[index] ?? index + 1}</span>
+              <span class="nv-option-mark" aria-hidden="true">${optionLetter(index)}</span>
               <span class="nv-option-label">${escapeHtml(option.label)}</span>
               <svg class="nv-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
             </label>`).join('')}
         </fieldset>
-        <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar</button>`;
+        <div class="nv-ballot-bar">
+          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar</button>
+        </div>
+        ${voterAsMarkup()}`;
     }
 
     function updateRankBallot(poll: Poll) {
@@ -326,7 +369,7 @@ const welcomeLines = titleLines.map((line) => ({
         button.classList.toggle('is-picked', place > 0);
         button.dataset.place = String(place);
         button.disabled = place === 0 && rankPicks.length >= size;
-        button.querySelector('.nv-option-mark')!.textContent = place ? placeLabel(place) : LETTERS[index] ?? String(index + 1);
+        button.querySelector('.nv-option-mark')!.textContent = place ? placeLabel(place) : optionLetter(index);
         button.querySelector('.nv-rank-points')!.textContent = place ? `${pts(size + 1 - place)}` : '';
       });
       const counter = voteForm.querySelector<HTMLElement>('[data-rank-count]');
@@ -463,8 +506,20 @@ const welcomeLines = titleLines.map((line) => ({
       if (submit && voteForm.querySelector('input[name="optionId"]:checked')) submit.disabled = false;
     });
 
+    voteForm.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-change-name]')) return;
+      voterName.clear();
+      render();
+      voteForm.querySelector<HTMLInputElement>('input[name="voterName"]')?.focus();
+    });
+
     voteForm.addEventListener('input', (event) => {
       const target = event.target;
+      if (target instanceof HTMLInputElement && target.name === 'voterName') {
+        const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
+        if (submit) submit.disabled = !target.value.trim();
+        return;
+      }
       if (!(target instanceof HTMLTextAreaElement)) return;
       const counter = voteForm.querySelector<HTMLElement>('[data-counter]');
       if (counter) counter.textContent = `${target.value.length} / ${target.maxLength}`;
@@ -478,22 +533,31 @@ const welcomeLines = titleLines.map((line) => ({
       const poll = activePoll;
       const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit')!;
       const formData = new FormData(voteForm);
+      if (voteForm.dataset.step === 'name') {
+        const name = String(formData.get('voterName') ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+        if (!name) return;
+        voterName.set(name);
+        render();
+        return;
+      }
+      const name = voterName.get();
+      if (!name) { render(); return; }
       let path: string;
       let body: Record<string, unknown>;
       if (poll.kind === 'text') {
         const text = String(formData.get('body') ?? '').trim();
         if (!text) return;
         path = `/api/polls/public/${encodeURIComponent(poll.code)}/answers`;
-        body = { body: text };
+        body = { body: text, name };
       } else if (isRanked(poll)) {
         if (rankPicks.length !== (poll.rankSize ?? 1)) return;
         path = `/api/polls/public/${encodeURIComponent(poll.code)}/votes`;
-        body = { optionIds: [...rankPicks] };
+        body = { optionIds: [...rankPicks], name };
       } else {
         const optionId = formData.get('optionId');
         if (!optionId) return;
         path = `/api/polls/public/${encodeURIComponent(poll.code)}/votes`;
-        body = { optionId };
+        body = { optionId, name };
       }
 
       voteForm.setAttribute('aria-busy', 'true');
@@ -506,6 +570,13 @@ const welcomeLines = titleLines.map((line) => ({
         celebrate(submit);
         await loadGroup(true);
       } catch (error) {
+        if (error instanceof ApiError && error.message === 'name required') {
+          voterName.clear();
+          voteForm.removeAttribute('aria-busy');
+          render();
+          toast(errorEs(error, 'Escribe tu nombre para votar.'));
+          return;
+        }
         if (error instanceof ApiError && error.status === 400
           && (error.message === 'invalid option' || error.message === 'invalid ranking')) {
           // The host changed the options while this phone was choosing.
@@ -865,7 +936,11 @@ const welcomeLines = titleLines.map((line) => ({
   .nv-rank-option[data-place='1'] .nv-option-mark { background: var(--nv-gold); color: var(--nv-ink); }
   .nv-rank-points { font-family: var(--nv-mono); font-size: 0.78rem; color: var(--nv-red-deep); white-space: nowrap; }
   .nv-rank-count { margin-top: 0.9rem; font-family: var(--nv-mono); font-size: 0.8rem; color: var(--nv-muted); text-align: center; }
+  .nv-voter-as { margin-top: 0.7rem; font-size: 0.82rem; color: var(--nv-muted); text-align: center; }
+  .nv-voter-as button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
   .nv-submit { margin-top: 1.1rem; min-height: 3.4rem; font-size: 1.05rem; }
+  /* Long lists scroll; the counter and the vote button stay in reach. */
+  .nv-ballot-bar { position: sticky; bottom: 0; z-index: 2; margin: 0 -0.25rem; padding: 0.1rem 0.25rem max(0.75rem, env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--nv-white) 0.9rem); }
 
   .nv-answer { min-height: 8rem; font-size: 1.05rem; }
   .nv-answer-meta { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.45rem; font-size: 0.8rem; color: var(--nv-muted); }

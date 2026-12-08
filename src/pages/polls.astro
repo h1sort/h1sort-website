@@ -110,6 +110,7 @@ import Base from '../layouts/Base.astro';
 
   <script>
     import QRCode from 'qrcode';
+    import { MAX_POLL_OPTIONS } from '../lib/poll-limits';
 
     type PollStatus = 'draft' | 'open' | 'closed';
     type PollKind = 'choice' | 'text';
@@ -333,7 +334,7 @@ import Base from '../layouts/Base.astro';
                 </label>
               </div>
               <div class="form-footer">
-                <span data-kind-hint>2–8 unique options</span>
+                <span data-kind-hint>2–${MAX_POLL_OPTIONS} unique options</span>
                 <button class="action action-primary" type="submit">Add question</button>
               </div>
               <p class="form-note" data-poll-message role="status" aria-live="polite"></p>
@@ -381,7 +382,7 @@ import Base from '../layouts/Base.astro';
       if (maxLengthField) maxLengthField.hidden = !isText;
       if (labelsInput) labelsInput.required = !isText;
       if (maxLengthInput) maxLengthInput.required = isText;
-      if (hint) hint.textContent = isText ? 'Up to 500 characters' : '2–8 unique options';
+      if (hint) hint.textContent = isText ? 'Up to 500 characters' : `2–${MAX_POLL_OPTIONS} unique options`;
     }
 
     async function loadGroups() {
@@ -463,7 +464,7 @@ import Base from '../layouts/Base.astro';
               <span class="char-counter" data-char-counter>0 / ${maxLength}</span>
             </div>
           </label>
-          <p class="text-hint">Sin nombre, empresa ni datos personales</p>
+          ${voterNameField()}
           <button class="action action-primary vote-submit" type="submit">Send answer <span aria-hidden="true">→</span></button>
         `;
         return;
@@ -481,8 +482,29 @@ import Base from '../layouts/Base.astro';
             </label>
           `).join('')}
         </fieldset>
+        ${voterNameField()}
         <button class="action action-primary vote-submit" type="submit">Cast vote <span aria-hidden="true">→</span></button>
       `;
+    }
+
+    // Voters register a free-text name before voting; the host sees it next
+    // to each vote. Remembered per browser.
+    const VOTER_NAME_KEY = 'polls-voter-name';
+    function savedVoterName(): string {
+      try { return localStorage.getItem(VOTER_NAME_KEY) ?? ''; } catch { return ''; }
+    }
+    function voterNameField() {
+      return `
+        <label class="voter-name-field">
+          <span>Your name</span>
+          <input name="voterName" maxlength="60" autocomplete="name" required value="${escapeHtml(savedVoterName())}" />
+          <small class="text-hint">The host sees your name next to your vote.</small>
+        </label>`;
+    }
+    function readVoterName(formData: FormData): string {
+      const name = String(formData.get('voterName') ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (name) { try { localStorage.setItem(VOTER_NAME_KEY, name); } catch { /* private mode */ } }
+      return name;
     }
 
     async function showPublicPoll(code: string) {
@@ -715,6 +737,12 @@ import Base from '../layouts/Base.astro';
     voteForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       const formData = new FormData(voteForm);
+      const name = readVoterName(formData);
+      if (!name) {
+        setMessage('voteMessage', 'Type your name to vote.', true);
+        voteForm.querySelector<HTMLInputElement>('input[name="voterName"]')?.focus();
+        return;
+      }
 
       if (activeVoteKind === 'text') {
         const answerBody = String(formData.get('body') ?? '').trim();
@@ -724,7 +752,7 @@ import Base from '../layouts/Base.astro';
         try {
           await requestJson(`/api/polls/public/${encodeURIComponent(activeVoteCode)}/answers`, {
             method: 'POST',
-            body: JSON.stringify({ body: answerBody }),
+            body: JSON.stringify({ body: answerBody, name }),
           });
           if (activeGroupCode) await showPublicGroup(activeGroupCode);
           else await showPublicPoll(activeVoteCode);
@@ -747,7 +775,7 @@ import Base from '../layouts/Base.astro';
       try {
         await requestJson(`/api/polls/public/${encodeURIComponent(activeVoteCode)}/votes`, {
           method: 'POST',
-          body: JSON.stringify({ optionId }),
+          body: JSON.stringify({ optionId, name }),
         });
         if (activeGroupCode) await showPublicGroup(activeGroupCode);
         else await showPublicPoll(activeVoteCode);
@@ -1066,6 +1094,8 @@ import Base from '../layouts/Base.astro';
   .vote-form fieldset { display: grid; gap: 0.7rem; border: 0; }
   .text-answer-field { display: block; }
   .text-answer-field textarea { min-height: 9rem; font-family: var(--font-serif); font-size: 1.1rem; }
+  .voter-name-field { display: grid; gap: 0.35rem; margin-top: 1rem; }
+  .voter-name-field > span { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; }
   .textarea-footer { display: flex; justify-content: flex-end; margin-top: 0.4rem; }
   .char-counter { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.08em; color: var(--muted); }
   .text-hint { margin-top: 0.9rem; color: var(--muted); font-size: 0.85rem; font-style: italic; }
