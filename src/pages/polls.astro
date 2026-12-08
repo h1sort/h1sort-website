@@ -498,7 +498,6 @@ import Base from '../layouts/Base.astro';
         <label class="voter-name-field">
           <span>Your name</span>
           <input name="voterName" maxlength="60" autocomplete="name" required value="${escapeHtml(savedVoterName())}" />
-          <small class="text-hint">The host sees your name next to your vote.</small>
         </label>`;
     }
     function readVoterName(formData: FormData): string {

@@ -272,7 +272,7 @@ const welcomeLines = titleLines.map((line) => ({
 
     function renderNameStep() {
       const typed = voteForm.querySelector<HTMLInputElement>('input[name="voterName"]')?.value ?? '';
-      roomLead.textContent = 'Antes de votar, escribe tu nombre. Quien organiza lo verá junto con tu voto.';
+      roomLead.textContent = 'Antes de votar, escribe tu nombre.';
       voteForm.dataset.step = 'name';
       voteForm.innerHTML = `
         <label class="nv-field">
@@ -313,7 +313,7 @@ const welcomeLines = titleLines.map((line) => ({
             <textarea class="nv-input nv-answer" name="body" maxlength="${maxLength}" required></textarea>
           </label>
           <div class="nv-answer-meta">
-            <span>Quien organiza verá tu nombre</span>
+            <span></span>
             <span data-counter>0 / ${maxLength}</span>
           </div>
           <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Enviar respuesta</button>
