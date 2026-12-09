@@ -246,10 +246,10 @@ const welcomeLines = titleLines.map((line) => ({
           <label class="nv-field pm-search-field">
             <span>Busca a la persona</span>
             <input class="nv-input pm-search" data-search type="search" enterkeyhint="search" maxlength="80"
-              autocapitalize="words" spellcheck="false" placeholder="Nombre, apellido o apodo" value="${escapeHtml(query)}"
+              autocapitalize="words" spellcheck="false" placeholder="Nombre o apellido" value="${escapeHtml(query)}"
               aria-controls="pmResults" aria-describedby="pmHint" />
           </label>
-          <p class="pm-hint" id="pmHint" data-hint>Escribe al menos dos letras. Puedes usar apodos: si no aparece, la IA te sugiere a quién te refieres.</p>
+          <p class="pm-hint" id="pmHint" data-hint>Escribe al menos dos letras de su nombre o apellido.</p>
           <div class="pm-results" id="pmResults" data-results role="list"></div>
         </div>
         <div class="pm-picked" data-picked hidden></div>
@@ -302,7 +302,7 @@ const welcomeLines = titleLines.map((line) => ({
       const folded = fold(query);
       if (folded.replace(/ /g, '').length < 2) {
         results.innerHTML = '';
-        hint.textContent = 'Escribe al menos dos letras. Puedes usar apodos: si no aparece, la IA te sugiere a quién te refieres.';
+        hint.textContent = 'Escribe al menos dos letras de su nombre o apellido.';
         hint.classList.remove('is-thinking');
         return;
       }
