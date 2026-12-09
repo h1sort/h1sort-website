@@ -1,0 +1,659 @@
+---
+import Base from '../../layouts/Base.astro';
+import NavidadSnow from '../../components/NavidadSnow.astro';
+import NavidadLights from '../../components/NavidadLights.astro';
+import NavidadBrand from '../../components/NavidadBrand.astro';
+import { PREMIOS } from '../../lib/premios';
+import '../../styles/navidad.css';
+import '../../styles/navidad-vote.css';
+import '../../styles/premios.css';
+
+const footerNotes = ['Votación anónima', 'Un voto por categoría', 'Elige a una persona de la lista', 'Los ganadores se revelan en pantalla'];
+
+// Welcome title, split per letter for the drop-in animation.
+const titleLines = [
+  { text: 'Premios', tone: '' },
+  { text: 'Grupo Directivo', tone: 'is-gold is-small' },
+  { text: '2026', tone: '' },
+];
+let letterIndex = 0;
+const welcomeLines = titleLines.map((line) => ({
+  tone: line.tone,
+  letters: [...line.text].map((char) => ({ char: char === ' ' ? ' ' : char, i: letterIndex++ })),
+}));
+---
+
+<Base
+  title={`Votación · ${PREMIOS.name}`}
+  description="Elige a los ganadores de los Premios Grupo Directivo 2026. Escanea el QR, busca a la persona y vota."
+  path="/premios-2026"
+  assistant={false}
+  lang="es"
+  noindex
+>
+  <main class="navidad nv-vote pm-vote">
+    <NavidadSnow />
+    <NavidadLights />
+
+    <div class="nv-shell">
+      <header class="nv-head">
+        <NavidadBrand showEvent={false} />
+      </header>
+
+      <!-- Welcome: press start -->
+      <section class="nv-welcome" id="welcomeView" aria-labelledby="welcomeTitle">
+        <div class="nv-baubles" aria-hidden="true">
+          <span class="nv-bauble nv-bauble-a"></span>
+          <span class="nv-bauble nv-bauble-b"></span>
+          <span class="nv-bauble nv-bauble-c"></span>
+        </div>
+        <p class="nv-eyebrow nv-welcome-eyebrow">Elige a los ganadores · {PREMIOS.dateLabel}</p>
+        <h1 class="nv-welcome-title pm-welcome-title" id="welcomeTitle" aria-label={PREMIOS.name}>
+          {welcomeLines.map((line) => (
+            <span class={`nv-welcome-line ${line.tone}`} aria-hidden="true">
+              {line.letters.map((letter) => <span class="nv-letter" style={`--i:${letter.i}`}>{letter.char}</span>)}
+            </span>
+          ))}
+        </h1>
+        <p class="nv-prompt" aria-hidden="true">
+          <span class="nv-prompt-sigil">&gt;</span>
+          <span id="promptText" data-text="elige_a_los_ganadores()"></span><span class="nv-caret"></span>
+        </p>
+        <button class="nv-start" id="startButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
+          Comenzar
+        </button>
+        <p class="nv-press">Toca para votar</p>
+      </section>
+
+      <section class="nv-hero" id="heroView" hidden>
+        <p class="nv-eyebrow">Elige a los ganadores · {PREMIOS.dateLabel}</p>
+        <p class="nv-title" role="heading" aria-level="1">Premios <em>Grupo Directivo</em> 2026</p>
+      </section>
+
+      <!-- Loading -->
+      <section class="nv-card nv-panel" id="bootView" aria-live="polite" hidden>
+        <div class="nv-waiting"><span></span><span></span><span></span></div>
+        <p class="nv-lead">Preparando la sala...</p>
+      </section>
+
+      <!-- No code in the link: type it -->
+      <section class="nv-card nv-panel" id="codeView" hidden>
+        <span class="nv-chip">Entrar</span>
+        <h2 class="nv-question">Escanea el QR de la pantalla</h2>
+        <p class="nv-lead">O escribe el código que aparece debajo del QR.</p>
+        <form class="nv-code-form" id="codeForm" novalidate>
+          <label class="nv-field">
+            <span>Código</span>
+            <input class="nv-input nv-code-input" name="code" type="text" inputmode="text" autocomplete="off"
+              autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHIJ" maxlength="14" required />
+          </label>
+          <button class="nv-btn nv-btn-block" type="submit">Entrar a votar</button>
+          <p class="nv-note" id="codeMessage" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <!-- The room -->
+      <section class="nv-card nv-panel" id="roomView" hidden>
+        <div class="nv-progress" id="roomProgress" hidden></div>
+        <div class="nv-toast" id="roomToast" role="status" aria-live="polite" hidden></div>
+        <div class="nv-room-head">
+          <span class="nv-chip" id="roomChip"></span>
+        </div>
+        <div class="pm-category" id="roomCategory">
+          <span class="pm-category-icon" id="roomIcon" aria-hidden="true"></span>
+          <h2 class="nv-question" id="roomQuestion"></h2>
+        </div>
+        <p class="nv-lead" id="roomLead"></p>
+        <form class="nv-vote-form" id="voteForm" novalidate autocomplete="off"></form>
+        <p class="nv-note" id="roomMessage" role="status" aria-live="polite"></p>
+      </section>
+
+      <footer class="nv-foot">
+        <p>{footerNotes.join(' · ')}</p>
+        <a href="/">h1sort.com</a>
+      </footer>
+    </div>
+
+    <noscript>
+      <p class="nv-noscript">Activa JavaScript para votar.</p>
+    </noscript>
+  </main>
+
+  <script>
+    import {
+      ApiError,
+      type Poll,
+      type PollGroup,
+      type PollOption,
+      celebrate,
+      errorEs,
+      escapeHtml,
+      normalizeGroupCode,
+      prefersReducedMotion,
+      requestJson,
+    } from '../../lib/navidad';
+    import { PREMIOS, categoryOf, fold, iconSvg, isAwardsGroup, searchPeople } from '../../lib/premios';
+
+    const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const bootView = byId<HTMLElement>('bootView');
+    const codeView = byId<HTMLElement>('codeView');
+    const roomView = byId<HTMLElement>('roomView');
+    const codeForm = byId<HTMLFormElement>('codeForm');
+    const voteForm = byId<HTMLFormElement>('voteForm');
+    const welcomeView = byId<HTMLElement>('welcomeView');
+    const heroView = byId<HTMLElement>('heroView');
+    const startButton = byId<HTMLButtonElement>('startButton');
+    const roomChip = byId<HTMLElement>('roomChip');
+    const roomIcon = byId<HTMLElement>('roomIcon');
+    const roomQuestion = byId<HTMLElement>('roomQuestion');
+    const roomLead = byId<HTMLElement>('roomLead');
+    const roomProgress = byId<HTMLElement>('roomProgress');
+    const roomToast = byId<HTMLElement>('roomToast');
+
+    const HEARTBEAT_MS = 6000;
+    const HEARTBEAT_JITTER_MS = 3000;
+    const HEARTBEAT_BACKOFF_MS = 15000;
+    const MATCH_DELAY_MS = 650;
+    const MATCH_MIN_CHARS = 3;
+
+    let groupCode = '';
+    let group: PollGroup | null = null;
+    let activePoll: Poll | null = null;
+    let stateSignature = '';
+    let heartbeatTimer = 0;
+    let heartbeatBusy = false;
+    let toastTimer = 0;
+    let started = false;
+    let prefetch: Promise<void> | null = null;
+
+    // Picker state for the open category.
+    let pickedId = '';
+    let matchTimer = 0;
+    let matchSeq = 0;
+    const matchCache = new Map<string, string[]>();
+
+    const show = (view: HTMLElement) => {
+      for (const element of [bootView, codeView, roomView]) element.hidden = element !== view;
+    };
+
+    const setMessage = (id: string, message: string, error = false) => {
+      const element = byId<HTMLElement>(id);
+      element.textContent = message;
+      element.classList.toggle('is-error', error);
+    };
+
+    const signatureOf = (polls: { id: string; status: string; updatedAt?: string }[]) =>
+      polls.map((poll) => `${poll.id}:${poll.status}:${poll.updatedAt ?? ''}`).join(',');
+
+    const chip = (text: string, tone: 'open' | 'closed' | 'draft' | '' = '') => {
+      roomChip.textContent = text;
+      roomChip.className = `nv-chip${tone ? ` nv-chip-${tone}` : ''}`;
+    };
+
+    function toast(message: string) {
+      window.clearTimeout(toastTimer);
+      roomToast.textContent = message;
+      roomToast.hidden = false;
+      toastTimer = window.setTimeout(() => { roomToast.hidden = true; }, 3200);
+    }
+
+    function renderProgress(polls: Poll[]) {
+      if (polls.length < 2) {
+        roomProgress.hidden = true;
+        return;
+      }
+      roomProgress.hidden = false;
+      roomProgress.innerHTML = polls.map((poll) => {
+        const state = poll === activePoll ? 'is-current' : poll.voted ? 'is-done' : poll.status === 'closed' ? 'is-closed' : '';
+        return `<span class="${state}"></span>`;
+      }).join('');
+      roomProgress.setAttribute('aria-label', `${polls.filter((poll) => poll.voted).length} de ${polls.length} categorías votadas`);
+    }
+
+    // Anonymous: no name is asked for or sent (the worker stores none).
+    const anonymousNote = '<p class="nv-voter-as">Tu voto es anónimo.</p>';
+
+    function setCategory(question: string | null) {
+      if (!question) {
+        roomIcon.innerHTML = iconSvg('star');
+        return;
+      }
+      const category = categoryOf(question);
+      roomIcon.innerHTML = iconSvg(category.icon);
+      roomQuestion.textContent = category.title;
+      roomLead.textContent = category.description;
+    }
+
+    // ---------------------------------------------------------------
+    // Person picker
+    // ---------------------------------------------------------------
+    function renderQuestion(poll: Poll, polls: Poll[]) {
+      const changed = activePoll?.id !== poll.id;
+      activePoll = poll;
+      const position = polls.indexOf(poll) + 1;
+      chip(polls.length > 1 ? `Categoría ${position} de ${polls.length}` : 'Votación abierta', 'open');
+      setCategory(poll.question);
+      setMessage('roomMessage', '');
+      voteForm.removeAttribute('aria-busy');
+      renderProgress(polls);
+
+      if (changed || !voteForm.querySelector('[data-search]')) pickedId = '';
+      const query = changed ? '' : voteForm.querySelector<HTMLInputElement>('[data-search]')?.value ?? '';
+
+      voteForm.innerHTML = `
+        <div class="pm-picker" data-picker>
+          <label class="nv-field pm-search-field">
+            <span>Busca a la persona</span>
+            <input class="nv-input pm-search" data-search type="search" enterkeyhint="search" maxlength="80"
+              autocapitalize="words" spellcheck="false" placeholder="Nombre, apellido o apodo" value="${escapeHtml(query)}"
+              aria-controls="pmResults" aria-describedby="pmHint" />
+          </label>
+          <p class="pm-hint" id="pmHint" data-hint>Escribe al menos dos letras. Puedes usar apodos: si no aparece, la IA te sugiere a quién te refieres.</p>
+          <div class="pm-results" id="pmResults" data-results role="list"></div>
+        </div>
+        <div class="pm-picked" data-picked hidden></div>
+        <div class="nv-ballot-bar">
+          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Elige a una persona</button>
+        </div>
+        ${anonymousNote}`;
+      if (pickedId) renderPicked();
+      else if (query) updateResults(query);
+    }
+
+    function optionsOf(poll: Poll | null): PollOption[] {
+      return poll ? poll.options : [];
+    }
+
+    function personButton(option: PollOption, query: string, ai = false) {
+      return `
+        <button class="pm-person${ai ? ' is-ai' : ''}" type="button" role="listitem" data-person="${option.id}">
+          <span class="pm-person-initials" aria-hidden="true">${escapeHtml(initials(option.label))}</span>
+          <span class="pm-person-name">${highlight(option.label, query)}</span>
+          <svg class="pm-person-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>`;
+    }
+
+    const initials = (label: string) => {
+      const words = label.split(' ').filter((word) => word.length > 2 || /^[A-ZÁÉÍÓÚÑ]/.test(word));
+      return `${words[0]?.[0] ?? ''}${words[words.length > 2 ? words.length - 2 : words.length - 1]?.[0] ?? ''}`.toUpperCase();
+    };
+
+    // Bold the parts of the name that match what was typed (accent-blind).
+    function highlight(label: string, query: string) {
+      const terms = fold(query).split(' ').filter(Boolean);
+      if (!terms.length) return escapeHtml(label);
+      return label.split(' ').map((word) => {
+        const folded = fold(word);
+        const term = terms.find((candidate) => folded.startsWith(candidate));
+        if (!term) return escapeHtml(word);
+        const cut = [...word].slice(0, term.length).join('');
+        return `<mark>${escapeHtml(cut)}</mark>${escapeHtml(word.slice(cut.length))}`;
+      }).join(' ');
+    }
+
+    function updateResults(raw: string) {
+      const results = voteForm.querySelector<HTMLElement>('[data-results]');
+      const hint = voteForm.querySelector<HTMLElement>('[data-hint]');
+      if (!results || !hint || !activePoll) return;
+      window.clearTimeout(matchTimer);
+      matchSeq += 1;
+      const query = raw.trim();
+      const folded = fold(query);
+      if (folded.replace(/ /g, '').length < 2) {
+        results.innerHTML = '';
+        hint.textContent = 'Escribe al menos dos letras. Puedes usar apodos: si no aparece, la IA te sugiere a quién te refieres.';
+        hint.classList.remove('is-thinking');
+        return;
+      }
+      const found = searchPeople(optionsOf(activePoll), query, 6);
+      if (found.length) {
+        results.innerHTML = found.map((option) => personButton(option, query)).join('');
+        hint.textContent = found.length === 6 ? 'Sigue escribiendo para afinar.' : 'Toca el nombre para elegirlo.';
+        hint.classList.remove('is-thinking');
+        return;
+      }
+      results.innerHTML = '';
+      if (folded.length < MATCH_MIN_CHARS) {
+        hint.textContent = 'Nadie con ese nombre todavía. Sigue escribiendo.';
+        return;
+      }
+      const cached = matchCache.get(folded);
+      if (cached) {
+        renderMatches(cached, query);
+        return;
+      }
+      hint.textContent = 'Buscando a quién te refieres...';
+      hint.classList.add('is-thinking');
+      const seq = matchSeq;
+      matchTimer = window.setTimeout(() => void askMatcher(query, folded, seq), MATCH_DELAY_MS);
+    }
+
+    async function askMatcher(query: string, folded: string, seq: number) {
+      const poll = activePoll;
+      if (!poll) return;
+      try {
+        const data = await requestJson<{ optionIds: string[] }>(`/api/polls/public/${encodeURIComponent(poll.code)}/match`, {
+          method: 'POST',
+          body: JSON.stringify({ text: query }),
+        });
+        matchCache.set(folded, data.optionIds);
+        if (seq === matchSeq && activePoll?.id === poll.id) renderMatches(data.optionIds, query);
+      } catch {
+        if (seq !== matchSeq) return;
+        const hint = voteForm.querySelector<HTMLElement>('[data-hint]');
+        if (hint) {
+          hint.classList.remove('is-thinking');
+          hint.textContent = 'No encontramos a nadie así. Prueba con su nombre o su apellido.';
+        }
+      }
+    }
+
+    function renderMatches(optionIds: string[], query: string) {
+      const results = voteForm.querySelector<HTMLElement>('[data-results]');
+      const hint = voteForm.querySelector<HTMLElement>('[data-hint]');
+      if (!results || !hint || !activePoll) return;
+      hint.classList.remove('is-thinking');
+      const options = optionIds
+        .map((id) => activePoll!.options.find((option) => option.id === id))
+        .filter((option): option is PollOption => Boolean(option));
+      if (!options.length) {
+        results.innerHTML = '';
+        hint.textContent = `No encontramos a nadie como «${query}». Prueba con su nombre o su apellido.`;
+        return;
+      }
+      hint.textContent = `¿Te refieres a ${options.length === 1 ? 'esta persona' : 'alguna de estas personas'}?`;
+      results.innerHTML = options.map((option) => personButton(option, '', true)).join('');
+    }
+
+    function renderPicked() {
+      const option = activePoll?.options.find((candidate) => candidate.id === pickedId);
+      const picker = voteForm.querySelector<HTMLElement>('[data-picker]');
+      const picked = voteForm.querySelector<HTMLElement>('[data-picked]');
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
+      if (!picker || !picked || !submit) return;
+      if (!option) {
+        pickedId = '';
+        picker.hidden = false;
+        picked.hidden = true;
+        submit.disabled = true;
+        submit.textContent = 'Elige a una persona';
+        return;
+      }
+      picker.hidden = true;
+      picked.hidden = false;
+      picked.innerHTML = `
+        <span class="pm-picked-label">Tu voto</span>
+        <div class="pm-picked-card">
+          <span class="pm-person-initials" aria-hidden="true">${escapeHtml(initials(option.label))}</span>
+          <strong>${escapeHtml(option.label)}</strong>
+          <button class="pm-change" type="button" data-unpick>Cambiar</button>
+        </div>`;
+      submit.disabled = false;
+      submit.textContent = 'Votar';
+    }
+
+    voteForm.addEventListener('input', (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      if (target.hasAttribute('data-search')) updateResults(target.value);
+    });
+
+    voteForm.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || voteForm.getAttribute('aria-busy') === 'true') return;
+      const person = target.closest<HTMLElement>('[data-person]');
+      if (person) {
+        pickedId = person.dataset.person!;
+        renderPicked();
+        voteForm.querySelector<HTMLButtonElement>('.nv-submit')?.focus({ preventScroll: true });
+        return;
+      }
+      if (target.closest('[data-unpick]')) {
+        pickedId = '';
+        renderPicked();
+        const search = voteForm.querySelector<HTMLInputElement>('[data-search]');
+        search?.focus();
+        search?.select();
+      }
+    });
+
+    // Enter in the search box picks the first suggestion instead of submitting.
+    voteForm.addEventListener('keydown', (event) => {
+      const target = event.target as HTMLElement;
+      if (event.key !== 'Enter' || !target.matches('[data-search]')) return;
+      event.preventDefault();
+      voteForm.querySelector<HTMLButtonElement>('[data-person]')?.click();
+    });
+
+    // ---------------------------------------------------------------
+    // Room
+    // ---------------------------------------------------------------
+    function renderIdle(polls: Poll[], justVoted: boolean) {
+      activePoll = null;
+      pickedId = '';
+      voteForm.innerHTML = '';
+      setMessage('roomMessage', '');
+      renderProgress(polls);
+      setCategory(null);
+      const allClosed = polls.length > 0 && polls.every((poll) => poll.status === 'closed');
+      const waiting = '<span class="nv-waiting nv-waiting-inline"><span></span><span></span><span></span></span>';
+
+      if (!polls.length) {
+        chip('En espera', 'draft');
+        roomQuestion.textContent = 'La votación empieza en un momento';
+        roomLead.innerHTML = `Deja esta página abierta: la primera categoría aparecerá aquí sola.${waiting}`;
+      } else if (allClosed) {
+        chip('Votación cerrada', 'closed');
+        roomQuestion.textContent = justVoted ? '¡Gracias por votar!' : 'La votación terminó';
+        roomLead.textContent = 'Los ganadores se anuncian en la pantalla. ¡Felices fiestas!';
+      } else {
+        chip(justVoted ? 'Voto registrado' : 'Al día', 'open');
+        roomQuestion.textContent = justVoted ? '¡Gracias! Tu voto quedó registrado' : 'Ya votaste en todo lo abierto';
+        roomLead.innerHTML = `No cierres esta página: la siguiente categoría aparecerá aquí sola. Los ganadores se revelan en pantalla.${waiting}`;
+      }
+    }
+
+    function render(justVoted = false) {
+      if (!group) return;
+      const polls = group.polls;
+      const next = polls.find((poll) => poll.status === 'open' && !poll.voted);
+      if (next) {
+        renderQuestion(next, polls);
+        if (justVoted) toast('Voto registrado. Sigue la siguiente categoría.');
+      } else {
+        renderIdle(polls, justVoted);
+      }
+      show(roomView);
+    }
+
+    async function loadGroup(justVoted = false, display = true) {
+      const data = await requestJson<{ group: PollGroup }>(`/api/polls/public/groups/${encodeURIComponent(groupCode)}`);
+      group = data.group;
+      if (display) render(justVoted);
+    }
+
+    function scheduleHeartbeat(delay = HEARTBEAT_MS + Math.random() * HEARTBEAT_JITTER_MS) {
+      window.clearTimeout(heartbeatTimer);
+      heartbeatTimer = window.setTimeout(heartbeat, delay);
+    }
+
+    async function heartbeat() {
+      if (!started || !groupCode || document.hidden || heartbeatBusy) return;
+      heartbeatBusy = true;
+      try {
+        const state = await requestJson<{ polls: { id: string; status: string; updatedAt?: string }[] }>(
+          `/api/polls/public/groups/${encodeURIComponent(groupCode)}/state`,
+        );
+        const signature = signatureOf(state.polls);
+        if (signature !== stateSignature) {
+          // Someone mid-search keeps their screen while their category is open.
+          const busy = activePoll && state.polls.some((poll) => poll.id === activePoll!.id && poll.status === 'open');
+          // Either way the data refreshes (e.g. a renamed person); only an
+          // idle screen is redrawn. The vote itself reloads and moves on.
+          await loadGroup(false, !busy);
+          if (busy && activePoll) activePoll = group?.polls.find((poll) => poll.id === activePoll!.id) ?? activePoll;
+          stateSignature = signature;
+        }
+        scheduleHeartbeat();
+      } catch {
+        scheduleHeartbeat(HEARTBEAT_BACKOFF_MS);
+      } finally {
+        heartbeatBusy = false;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && started && groupCode) scheduleHeartbeat(150);
+    });
+
+    async function enterRoom(code: string) {
+      groupCode = code;
+      show(bootView);
+      try {
+        await loadGroup();
+        scheduleHeartbeat();
+      } catch (error) {
+        roomFailed(error);
+      }
+    }
+
+    codeForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = codeForm.querySelector<HTMLInputElement>('input[name="code"]')!;
+      const code = normalizeGroupCode(input.value);
+      if (!code) {
+        setMessage('codeMessage', 'El código tiene 10 letras y números.', true);
+        input.focus();
+        return;
+      }
+      if (!isAwardsGroup(code)) {
+        location.href = `/navidad/?g=${code}`;
+        return;
+      }
+      setMessage('codeMessage', '');
+      history.replaceState(null, '', `?g=${code}`);
+      void enterRoom(code);
+    });
+
+    voteForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!activePoll || voteForm.getAttribute('aria-busy') === 'true') return;
+      const poll = activePoll;
+      if (!pickedId) {
+        voteForm.querySelector<HTMLInputElement>('[data-search]')?.focus();
+        return;
+      }
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit')!;
+      voteForm.setAttribute('aria-busy', 'true');
+      submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      submit.textContent = 'Enviando...';
+      setMessage('roomMessage', '');
+      try {
+        await requestJson(`/api/polls/public/${encodeURIComponent(poll.code)}/votes`, {
+          method: 'POST',
+          body: JSON.stringify({ optionId: pickedId }),
+        });
+        celebrate(submit);
+        pickedId = '';
+        await loadGroup(true);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400 && error.message === 'invalid option') {
+          pickedId = '';
+          await loadGroup().catch(() => undefined);
+          toast('La lista cambió. Vuelve a elegir.');
+          return;
+        }
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+          pickedId = '';
+          await loadGroup().catch(() => undefined);
+          toast(errorEs(error, 'Esta categoría cambió.'));
+          return;
+        }
+        voteForm.removeAttribute('aria-busy');
+        submit.disabled = false;
+        submit.removeAttribute('aria-busy');
+        submit.textContent = 'Votar';
+        setMessage('roomMessage', errorEs(error, 'No se pudo registrar. Intenta de nuevo.'), true);
+      }
+    });
+
+    function roomFailed(error: unknown) {
+      groupCode = '';
+      show(codeView);
+      setMessage('codeMessage', error instanceof ApiError && error.status === 404
+        ? 'No encontramos esa votación. Revisa el código.'
+        : errorEs(error, 'No pudimos abrir la votación. Intenta de nuevo.'), true);
+    }
+
+    // Welcome screen: the room loads in the background while it plays.
+    function start() {
+      if (started) return;
+      started = true;
+      startButton.disabled = true;
+      const enter = () => {
+        welcomeView.hidden = true;
+        heroView.hidden = false;
+        if (!groupCode) {
+          show(codeView);
+          codeForm.querySelector<HTMLInputElement>('input[name="code"]')?.focus();
+          return;
+        }
+        if (group) {
+          render();
+          scheduleHeartbeat();
+          return;
+        }
+        show(bootView);
+        (prefetch ?? loadGroup(false, false))
+          .then(() => { render(); scheduleHeartbeat(); })
+          .catch(roomFailed);
+      };
+      if (prefersReducedMotion()) {
+        enter();
+        return;
+      }
+      welcomeView.classList.add('is-leaving');
+      window.setTimeout(enter, 420);
+    }
+
+    function typePrompt() {
+      const target = byId<HTMLElement>('promptText');
+      const text = target.dataset.text ?? '';
+      if (prefersReducedMotion()) {
+        target.textContent = text;
+        return;
+      }
+      let index = 0;
+      const step = () => {
+        if (started) return;
+        index += 1;
+        target.textContent = text.slice(0, index);
+        if (index < text.length) window.setTimeout(step, 55 + Math.random() * 45);
+      };
+      window.setTimeout(step, 1500);
+    }
+
+    startButton.addEventListener('click', start);
+    document.addEventListener('keydown', (event) => {
+      if (started || (event.key !== 'Enter' && event.key !== ' ')) return;
+      if ((event.target as HTMLElement)?.closest('button, input, textarea')) return;
+      event.preventDefault();
+      start();
+    });
+
+    // No code in the link: this page's own room.
+    const params = new URLSearchParams(location.search);
+    const fromLink = normalizeGroupCode(params.get('g') ?? params.get('group'));
+    const initialCode = fromLink ?? PREMIOS.groupCode;
+    if (fromLink && !isAwardsGroup(fromLink)) {
+      location.replace(`/navidad/?g=${fromLink}`);
+    } else if (initialCode) {
+      groupCode = initialCode;
+      prefetch = loadGroup(false, false);
+      prefetch.catch(() => { prefetch = null; });
+    }
+    typePrompt();
+  </script>
+</Base>
