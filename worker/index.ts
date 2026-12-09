@@ -198,6 +198,12 @@ async function handlePollsApi(request: Request, env: Env, url: URL): Promise<Res
     return deleteAdminPollOption(request, env, url, adminPollOptionMatch[1], adminPollOptionMatch[2]);
   }
 
+  const adminPollResetMatch = path.match(/^\/api\/polls\/admin\/polls\/([^/]+)\/reset$/);
+  if (adminPollResetMatch) {
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    return resetAdminPoll(request, env, url, adminPollResetMatch[1]);
+  }
+
   const adminPollVotesMatch = path.match(/^\/api\/polls\/admin\/polls\/([^/]+)\/votes$/);
   if (adminPollVotesMatch) {
     if (request.method !== 'GET') return methodNotAllowed('GET');
@@ -603,6 +609,30 @@ async function deleteAdminPoll(request: Request, env: Env, url: URL, pollId: str
     env.DB.prepare(`DELETE FROM polls WHERE id = ?1`).bind(pollId),
   ]);
   return json({ deleted: true }, 200);
+}
+
+// Restart a question: delete every vote, ranking and text answer and put it
+// back in draft (options and wording stay). Those phones may vote again once
+// the host reopens it. For clearing test votes before an event.
+async function resetAdminPoll(request: Request, env: Env, url: URL, pollId: string): Promise<Response> {
+  const originError = requireSameOrigin(request, url);
+  if (originError) return originError;
+  const authError = await requireAdmin(request, env, url);
+  if (authError) return authError;
+  if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
+
+  const exists = await env.DB.prepare(`SELECT id FROM polls WHERE id = ?1`).bind(pollId).first();
+  if (!exists) return json({ error: 'poll not found' }, 404);
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM poll_vote_ranks WHERE poll_id = ?1`).bind(pollId),
+    env.DB.prepare(`DELETE FROM poll_votes WHERE poll_id = ?1`).bind(pollId),
+    env.DB.prepare(`DELETE FROM poll_text_answers WHERE poll_id = ?1`).bind(pollId),
+    env.DB.prepare(
+      `UPDATE polls SET status = 'draft', opened_at = NULL, closed_at = NULL, updated_at = datetime('now') WHERE id = ?1`,
+    ).bind(pollId),
+  ]);
+  const poll = await getAdminPoll(env.DB, pollId);
+  return json({ poll }, 200);
 }
 
 // Add one option to a choice question (max MAX_POLL_OPTIONS), in the first free position.

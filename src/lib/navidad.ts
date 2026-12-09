@@ -18,6 +18,7 @@
 //     PATCH /api/polls/admin/groups/:id {status: 'open' | 'closed'}
 //     PATCH /api/polls/admin/polls/:id  {status?, question?, options?: {id, label}[]}  (renames keep votes)
 //     DELETE /api/polls/admin/polls/:id  (question + its votes)
+//     POST /api/polls/admin/polls/:id/reset  (delete its votes and answers, back to draft)
 //     POST /api/polls/admin/polls/:id/options {label} · DELETE /api/polls/admin/polls/:id/options/:optionId
 //     GET  /api/polls/admin/polls/:id/votes  -> { votes: {name, createdAt, optionIds? | body?}[] }  (who voted what)
 //   Over the option cap, every route answers 400 {error: 'too many options', max}.
@@ -35,8 +36,8 @@ export const EVENT = {
   brand: 'Santander',
   /** What the room votes on. Shown on every screen instead of the group title. */
   name: 'Vibe Coding Challenge',
-  purpose: 'Vota por los finalistas',
-  dateLabel: '7 · dic · 2026',
+  purpose: 'Vota por los ganadores',
+  dateLabel: '10 · dic · 2026',
   path: '/navidad/',
 } as const;
 

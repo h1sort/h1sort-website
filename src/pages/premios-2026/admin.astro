@@ -118,6 +118,7 @@ const stageKeys = [
               <div class="nv-btn-row">
                 <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-group-status="open">Abrir todas</button>
                 <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-group-status="closed">Cerrar todas</button>
+                <button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-reset-all>Reiniciar todas</button>
               </div>
             </div>
             <ol class="nv-poll-list" id="pollList"></ol>
@@ -369,7 +370,8 @@ const stageKeys = [
               ${actions}
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-project="${index}">Proyectar esta</button>
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-peek="${poll.id}" aria-expanded="${peeking.has(poll.id)}">${peeking.has(poll.id) ? 'Ocultar top 3' : 'Ver top 3'}</button>
-              ${step > 0 ? `<button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-unreveal="${poll.id}">Reiniciar revelación</button>` : ''}
+              ${step > 0 ? `<button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-unreveal="${poll.id}">Ocultar revelación</button>` : ''}
+              ${total > 0 || poll.status !== 'draft' ? `<button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-reset="${poll.id}">Reiniciar</button>` : ''}
             </div>
           </li>`;
       }).join('') : '<li class="nv-poll-empty">Aún no hay categorías. Créalas arriba con la lista de asistentes.</li>';
@@ -633,6 +635,13 @@ const stageKeys = [
       }
     }
 
+    /** Delete a category's votes, back to draft, and forget its reveal. */
+    async function resetPoll(pollId: string) {
+      await requestJson(`/api/polls/admin/polls/${pollId}/reset`, { method: 'POST', body: '{}' });
+      reveal.set(pollId, 0);
+      peeking.delete(pollId);
+    }
+
     /** One more place on the podium (3rd, then 2nd, then 1st). */
     function revealNext(): boolean {
       const poll = currentPoll();
@@ -705,6 +714,34 @@ const stageKeys = [
         if (peeking.has(target.dataset.peek)) peeking.delete(target.dataset.peek);
         else peeking.add(target.dataset.peek);
         renderDashboard();
+        return;
+      }
+      if (target.dataset.reset) {
+        const poll = orderedPolls().find((candidate) => candidate.id === target.dataset.reset);
+        if (!poll) return;
+        const total = pollTotal(poll);
+        if (!window.confirm(`¿Reiniciar "${categoryOf(poll.question).title}"? Se borran sus ${votos(total)} y vuelve a borrador; quien ya votó podrá votar de nuevo al reabrirla. No se puede deshacer.`)) return;
+        (target as HTMLButtonElement).disabled = true;
+        try {
+          await resetPoll(poll.id);
+        } catch (error) {
+          window.alert(errorEs(error, 'No se pudo reiniciar la categoría.'));
+        }
+        await refresh();
+        return;
+      }
+      if (target.hasAttribute('data-reset-all')) {
+        const polls = orderedPolls();
+        const total = polls.reduce((sum, poll) => sum + pollTotal(poll), 0);
+        if (!window.confirm(`¿Reiniciar las ${polls.length} categorías? Se borran los ${votos(total)} y todas vuelven a borrador. No se puede deshacer.`)) return;
+        (target as HTMLButtonElement).disabled = true;
+        try {
+          for (const poll of polls) await resetPoll(poll.id);
+        } catch (error) {
+          window.alert(errorEs(error, 'No se pudieron reiniciar todas las categorías.'));
+        }
+        (target as HTMLButtonElement).disabled = false;
+        await refresh();
         return;
       }
       if (target.dataset.unreveal) {
