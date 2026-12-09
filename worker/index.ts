@@ -346,9 +346,12 @@ async function getAdminPollVotes(request: Request, env: Env, url: URL, pollId: s
   const authError = await requireAdmin(request, env, url);
   if (authError) return authError;
   if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
-  const poll = await env.DB.prepare(`SELECT kind, rank_size FROM polls WHERE id = ?1`)
-    .bind(pollId).first<{ kind: string; rank_size: number }>();
+  const poll = await env.DB.prepare(
+    `SELECT p.kind, p.rank_size, g.code AS group_code FROM polls p JOIN poll_groups g ON g.id = p.group_id WHERE p.id = ?1`,
+  ).bind(pollId).first<{ kind: string; rank_size: number; group_code: string }>();
   if (!poll) return json({ error: 'poll not found' }, 404);
+  // Awards rooms are anonymous: nobody, admins included, sees who voted for whom.
+  if (isAwardsGroup(poll.group_code)) return json({ votes: [], anonymous: true }, 200);
 
   if (poll.kind === 'text') {
     const rows = (await env.DB.prepare(
@@ -1051,8 +1054,12 @@ async function createPublicVote(
   if (!poll) return json({ error: 'poll not found' }, 404);
   if (poll.kind !== 'choice') return json({ error: 'poll is not a choice question' }, 400);
   if (poll.status !== 'open') return json({ error: 'poll is not open' }, 409);
-  const voterName = parseVoterName(body.name);
-  if (!voterName) return json({ error: 'name required' }, 400);
+  // Awards rooms are anonymous: no name is asked for or stored.
+  const pollGroup = await env.DB.prepare(`SELECT code FROM poll_groups WHERE id = ?1`)
+    .bind(poll.groupId).first<{ code: string }>();
+  const anonymous = isAwardsGroup(pollGroup?.code);
+  const voterName = anonymous ? null : parseVoterName(body.name);
+  if (!anonymous && !voterName) return json({ error: 'name required' }, 400);
 
   // Single choice: {optionId}. Ranked (rankSize > 1): {optionIds} in place
   // order, exactly rankSize distinct options of this poll.

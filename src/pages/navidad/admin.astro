@@ -562,8 +562,8 @@ const stageKeys = [
       const poll = groups.flatMap((group) => group.polls).find((candidate) => candidate.id === pollId);
       if (!poll) return;
       try {
-        const data = await requestJson<{ votes: PollVote[] }>(`/api/polls/admin/polls/${encodeURIComponent(pollId)}/votes`);
-        votesCache.set(pollId, votesMarkup(poll, data.votes));
+        const data = await requestJson<{ votes: PollVote[]; anonymous?: boolean }>(`/api/polls/admin/polls/${encodeURIComponent(pollId)}/votes`);
+        votesCache.set(pollId, data.anonymous ? '<p class="nv-hint">Votación anónima: no se guarda quién votó por quién.</p>' : votesMarkup(poll, data.votes));
       } catch (error) {
         votesCache.set(pollId, `<p class="nv-hint">${escapeHtml(errorEs(error, 'No se pudieron cargar los votos.'))}</p>`);
       }

@@ -8,7 +8,7 @@ import '../../styles/navidad.css';
 import '../../styles/navidad-vote.css';
 import '../../styles/premios.css';
 
-const footerNotes = ['Un voto por categoría', 'Elige a una persona de la lista', 'Los ganadores se revelan en pantalla'];
+const footerNotes = ['Votación anónima', 'Un voto por categoría', 'Elige a una persona de la lista', 'Los ganadores se revelan en pantalla'];
 
 // Welcome title, split per letter for the drop-in animation.
 const titleLines = [
@@ -211,32 +211,8 @@ const welcomeLines = titleLines.map((line) => ({
       roomProgress.setAttribute('aria-label', `${polls.filter((poll) => poll.voted).length} de ${polls.length} categorías votadas`);
     }
 
-    // Same name key as /navidad/: whoever voted there is not asked again.
-    const NAME_KEY = 'navidad-voter-name';
-    const NAME_MAX = 60;
-    let sessionName = '';
-    const voterName = {
-      get(): string { try { return (localStorage.getItem(NAME_KEY) ?? '').trim(); } catch { return sessionName; } },
-      set(value: string) { sessionName = value; try { localStorage.setItem(NAME_KEY, value); } catch { /* private mode */ } },
-      clear() { sessionName = ''; try { localStorage.removeItem(NAME_KEY); } catch { /* private mode */ } },
-    };
-
-    function renderNameStep() {
-      const typed = voteForm.querySelector<HTMLInputElement>('input[name="voterName"]')?.value ?? '';
-      roomLead.textContent = 'Antes de votar, escribe tu nombre.';
-      voteForm.dataset.step = 'name';
-      voteForm.innerHTML = `
-        <label class="nv-field">
-          <span>Tu nombre</span>
-          <input class="nv-input" name="voterName" maxlength="${NAME_MAX}" autocomplete="name" placeholder="Nombre y apellido" required value="${escapeHtml(typed)}" />
-        </label>
-        <div class="nv-ballot-bar">
-          <button class="nv-btn nv-btn-block nv-submit" type="submit"${typed.trim() ? '' : ' disabled'}>Continuar</button>
-        </div>`;
-    }
-
-    const voterAsMarkup = () =>
-      `<p class="nv-voter-as">Votas como <strong>${escapeHtml(voterName.get())}</strong> · <button type="button" data-change-name>Cambiar</button></p>`;
+    // Anonymous: no name is asked for or sent (the worker stores none).
+    const anonymousNote = '<p class="nv-voter-as">Tu voto es anónimo.</p>';
 
     function setCategory(question: string | null) {
       if (!question) {
@@ -262,12 +238,6 @@ const welcomeLines = titleLines.map((line) => ({
       voteForm.removeAttribute('aria-busy');
       renderProgress(polls);
 
-      if (!voterName.get()) {
-        roomLead.textContent = 'Antes de votar, escribe tu nombre.';
-        renderNameStep();
-        return;
-      }
-      delete voteForm.dataset.step;
       if (changed || !voteForm.querySelector('[data-search]')) pickedId = '';
       const query = changed ? '' : voteForm.querySelector<HTMLInputElement>('[data-search]')?.value ?? '';
 
@@ -286,7 +256,7 @@ const welcomeLines = titleLines.map((line) => ({
         <div class="nv-ballot-bar">
           <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Elige a una persona</button>
         </div>
-        ${voterAsMarkup()}`;
+        ${anonymousNote}`;
       if (pickedId) renderPicked();
       else if (query) updateResults(query);
     }
@@ -426,11 +396,6 @@ const welcomeLines = titleLines.map((line) => ({
     voteForm.addEventListener('input', (event) => {
       const target = event.target;
       if (!(target instanceof HTMLInputElement)) return;
-      if (target.name === 'voterName') {
-        const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
-        if (submit) submit.disabled = !target.value.trim();
-        return;
-      }
       if (target.hasAttribute('data-search')) updateResults(target.value);
     });
 
@@ -450,12 +415,6 @@ const welcomeLines = titleLines.map((line) => ({
         const search = voteForm.querySelector<HTMLInputElement>('[data-search]');
         search?.focus();
         search?.select();
-        return;
-      }
-      if (target.closest('[data-change-name]')) {
-        voterName.clear();
-        render();
-        voteForm.querySelector<HTMLInputElement>('input[name="voterName"]')?.focus();
       }
     });
 
@@ -581,16 +540,6 @@ const welcomeLines = titleLines.map((line) => ({
       event.preventDefault();
       if (!activePoll || voteForm.getAttribute('aria-busy') === 'true') return;
       const poll = activePoll;
-      const formData = new FormData(voteForm);
-      if (voteForm.dataset.step === 'name') {
-        const name = String(formData.get('voterName') ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
-        if (!name) return;
-        voterName.set(name);
-        render();
-        return;
-      }
-      const name = voterName.get();
-      if (!name) { render(); return; }
       if (!pickedId) {
         voteForm.querySelector<HTMLInputElement>('[data-search]')?.focus();
         return;
@@ -604,19 +553,12 @@ const welcomeLines = titleLines.map((line) => ({
       try {
         await requestJson(`/api/polls/public/${encodeURIComponent(poll.code)}/votes`, {
           method: 'POST',
-          body: JSON.stringify({ optionId: pickedId, name }),
+          body: JSON.stringify({ optionId: pickedId }),
         });
         celebrate(submit);
         pickedId = '';
         await loadGroup(true);
       } catch (error) {
-        if (error instanceof ApiError && error.message === 'name required') {
-          voterName.clear();
-          voteForm.removeAttribute('aria-busy');
-          render();
-          toast(errorEs(error, 'Escribe tu nombre para votar.'));
-          return;
-        }
         if (error instanceof ApiError && error.status === 400 && error.message === 'invalid option') {
           pickedId = '';
           await loadGroup().catch(() => undefined);
