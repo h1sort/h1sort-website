@@ -185,3 +185,7 @@ select.nv-input { appearance: none; background-image: linear-gradient(45deg, tra
   .nv-live-dot { animation: none; }
   .nv-stage-track span, .nv-stage-qr, .nv-stage-controls { transition: none; }
 }
+
+.nv-check { display: flex; align-items: flex-start; gap: 0.6rem; grid-column: 1 / -1; font-size: 0.9rem; line-height: 1.45; color: var(--nv-muted); cursor: pointer; }
+.nv-check input { width: 1.15rem; height: 1.15rem; margin-top: 0.12rem; accent-color: var(--nv-red); flex: 0 0 auto; }
+.nv-check strong { color: var(--nv-ink); font-weight: 600; }

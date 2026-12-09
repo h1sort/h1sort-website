@@ -14,9 +14,9 @@
 //     POST /api/polls/auth/login {username, password} · POST /api/polls/auth/logout · GET /api/polls/auth/session
 //     GET  /api/polls/admin/groups                  -> { groups: PollGroup[] }  (newest first, live counts)
 //     POST /api/polls/admin/groups {title}
-//     POST /api/polls/admin/groups/:id/polls {question, kind, labels? (2 to MAX_POLL_OPTIONS) + rankSize? (1 to MAX_RANK_SIZE) | maxLength?}
+//     POST /api/polls/admin/groups/:id/polls {question, kind, anonymous?, labels? (2 to MAX_POLL_OPTIONS) + rankSize? (1 to MAX_RANK_SIZE) | maxLength?}
 //     PATCH /api/polls/admin/groups/:id {status: 'open' | 'closed'}
-//     PATCH /api/polls/admin/polls/:id  {status?, question?, options?: {id, label}[]}  (renames keep votes)
+//     PATCH /api/polls/admin/polls/:id  {status?, question?, anonymous?, options?: {id, label}[]}  (renames keep votes; anonymous: true erases stored names)
 //     DELETE /api/polls/admin/polls/:id  (question + its votes)
 //     POST /api/polls/admin/polls/:id/reset  (delete its votes and answers, back to draft)
 //     POST /api/polls/admin/polls/:id/options {label} · DELETE /api/polls/admin/polls/:id/options/:optionId
@@ -67,6 +67,8 @@ export interface Poll {
   maxLength: number | null;
   /** 1 = pick one; N > 1 = ranked ballot of N places (top 3: 3/2/1 points). */
   rankSize?: number;
+  /** No voter names: the phone skips the name step, admins see counts only. */
+  anonymous?: boolean;
   openedAt: string | null;
   closedAt: string | null;
   createdAt?: string;
@@ -123,6 +125,7 @@ const ERRORS_ES: Record<string, string> = {
   'rank size must be between 1 and the number of options': 'Los lugares no pueden ser más que las opciones.',
   'invalid answer': 'Escribe una respuesta.',
   'name required': 'Escribe tu nombre para votar.',
+  'invalid anonymous': 'Revisa la opción de votación anónima.',
   'invalid title': 'Escribe un título.',
   'invalid question': 'Escribe la pregunta.',
   'invalid options': 'Revisa los nombres de las opciones.',

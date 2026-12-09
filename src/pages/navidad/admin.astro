@@ -158,6 +158,10 @@ const stageKeys = [
                 <span>Largo máximo</span>
                 <input class="nv-input" name="maxLength" type="number" min="1" max="500" value="140" />
               </label>
+              <label class="nv-check">
+                <input type="checkbox" name="anonymous" />
+                <span><strong>Votación anónima</strong> · no se pide nombre y nadie ve quién votó qué, solo los conteos.</span>
+              </label>
             </div>
             <div class="nv-composer-foot">
               <p class="nv-hint">Las preguntas nuevas quedan en borrador hasta que las abras. Las respuestas de texto libre son privadas: solo se ve cuántas llegaron.</p>
@@ -392,6 +396,7 @@ const stageKeys = [
               <span class="nv-chip nv-chip-${poll.status}">${statusText[poll.status]}</span>
               ${poll.kind === 'text' ? '<span class="nv-chip nv-chip-draft">Texto libre</span>' : ''}
               ${isRanked(poll) ? `<span class="nv-chip nv-chip-draft">Ranking top ${poll.rankSize}</span>` : ''}
+              ${poll.anonymous ? '<span class="nv-chip nv-chip-draft">Anónima</span>' : ''}
               <span class="nv-poll-count"><strong>${total}</strong> ${unit}</span>
             </div>
             <h3>${escapeHtml(poll.question)}</h3>
@@ -432,6 +437,10 @@ const stageKeys = [
                 <input class="nv-input" data-new-option maxlength="120" placeholder="Nueva opción, p. ej. Proyecto · Responsable" aria-label="Nueva opción" />
                 <button class="nv-btn nv-btn-pine nv-btn-sm" type="button" data-add-option>Agregar opción</button>
               </div>` : `<p class="nv-hint">Máximo ${MAX_POLL_OPTIONS} opciones.</p>`}` : ''}
+          <label class="nv-check">
+            <input type="checkbox" name="anonymous" ${poll.anonymous ? 'checked' : ''} />
+            <span><strong>Votación anónima</strong> · sin nombre. Activarla borra los nombres ya guardados en esta pregunta.</span>
+          </label>
           <p class="nv-hint">Renombrar no toca los votos. Agregar o quitar se aplica al momento (guarda antes los nombres que hayas cambiado). Quitar una opción borra sus votos; en un ranking, esas boletas suben sus otros lugares.</p>
           <div class="nv-btn-row">
             <button class="nv-btn nv-btn-sm" type="submit">Guardar cambios</button>
@@ -885,7 +894,11 @@ const stageKeys = [
       setMessage('pollMessage', '');
       const formData = new FormData(pollForm);
       const kind = formData.get('kind') === 'text' ? 'text' : 'choice';
-      const payload: Record<string, unknown> = { question: String(formData.get('question') ?? '').trim(), kind };
+      const payload: Record<string, unknown> = {
+        question: String(formData.get('question') ?? '').trim(),
+        kind,
+        anonymous: formData.get('anonymous') === 'on',
+      };
       if (kind === 'text') {
         payload.maxLength = Number(formData.get('maxLength'));
       } else {
@@ -978,6 +991,12 @@ const stageKeys = [
       const payload: Record<string, unknown> = {
         question: form.querySelector<HTMLTextAreaElement>('textarea[name="question"]')!.value.trim(),
       };
+      const anonymousBox = form.querySelector<HTMLInputElement>('input[name="anonymous"]')!;
+      const wasAnonymous = Boolean(pollById(pollId)?.anonymous);
+      if (anonymousBox.checked !== wasAnonymous) {
+        if (anonymousBox.checked && !window.confirm('¿Hacer anónima esta pregunta? Se borran los nombres de quienes ya votaron. No se puede deshacer.')) return;
+        payload.anonymous = anonymousBox.checked;
+      }
       const options = [...form.querySelectorAll<HTMLInputElement>('input[data-option-id]')]
         .map((input) => ({ id: input.dataset.optionId!, label: input.value.trim() }));
       if (options.length) {
