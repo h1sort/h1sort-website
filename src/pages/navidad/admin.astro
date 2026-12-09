@@ -406,6 +406,7 @@ const stageKeys = [
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-project="${index}">Proyectar esta</button>
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-edit="${poll.id}">Editar</button>
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-votes="${poll.id}" aria-expanded="${votesPollId === poll.id}">${votesPollId === poll.id ? 'Ocultar votos' : 'Ver votos'}</button>
+              <button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-reset-poll="${poll.id}">Reiniciar votos</button>
               <button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-delete-poll="${poll.id}">Eliminar</button>
             </div>
             ${votesPollId === poll.id ? `<div class="nv-votes" data-votes-panel="${poll.id}">${votesCache.get(poll.id) ?? '<p class="nv-hint">Cargando votos...</p>'}</div>` : ''}
@@ -481,6 +482,29 @@ const stageKeys = [
       if (!note) return window.alert(message);
       note.textContent = message;
       note.classList.add('is-error');
+    }
+
+    // Same endpoint as /premios-2026: votes, ranked places and text answers
+    // go, the question returns to draft (wording and options stay), and every
+    // phone can vote again once it is reopened.
+    async function resetPoll(button: HTMLButtonElement, pollId: string) {
+      const poll = pollById(pollId);
+      if (!poll) return;
+      const total = pollTotal(poll);
+      const what = total
+        ? `Se borrarán sus ${total} ${poll.kind === 'text' ? (total === 1 ? 'respuesta' : 'respuestas') : (total === 1 ? 'voto' : 'votos')}`
+        : 'No tiene votos todavía';
+      if (!window.confirm(`¿Reiniciar la votación de "${poll.question}"? ${what} y la pregunta vuelve a borrador; ábrela de nuevo para votar. No se puede deshacer.`)) return;
+      button.disabled = true;
+      try {
+        await requestJson(`/api/polls/admin/polls/${pollId}/reset`, { method: 'POST', body: '{}' });
+        votesCache.delete(pollId);
+        stageKey = '';
+        await refresh();
+      } catch (error) {
+        window.alert(errorEs(error, 'No se pudo reiniciar la votación.'));
+        button.disabled = false;
+      }
     }
 
     async function deletePoll(button: HTMLButtonElement, pollId: string) {
@@ -944,6 +968,7 @@ const stageKeys = [
         renderDashboard();
         return;
       }
+      if (target.dataset.resetPoll) { void resetPoll(target as HTMLButtonElement, target.dataset.resetPoll); return; }
       if (target.dataset.deletePoll) { void deletePoll(target as HTMLButtonElement, target.dataset.deletePoll); return; }
       if (target.dataset.removeOption) { void removeOption(target as HTMLButtonElement, target.dataset.removeOption); return; }
       if (target.hasAttribute('data-add-option')) { void addOption(target as HTMLButtonElement); return; }
