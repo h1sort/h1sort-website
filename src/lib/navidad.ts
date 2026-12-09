@@ -24,7 +24,7 @@
 
 import { MAX_POLL_OPTIONS } from './poll-limits';
 
-export { MAX_POLL_OPTIONS, MAX_RANK_SIZE } from './poll-limits';
+export { MAX_POLL_OPTIONS, MAX_RANK_SIZE, isAwardsGroup } from './poll-limits';
 
 /** Option mark: A to Z, then numbers (27, 28, ...). */
 export function optionLetter(index: number): string {
@@ -225,7 +225,7 @@ export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Small festive burst (paper bits in brand colors). No-op under reduced motion. */
-export function celebrate(anchor: HTMLElement, pieces = 28): void {
+export function celebrate(anchor: HTMLElement, pieces = 28, container: HTMLElement = document.body): void {
   if (prefersReducedMotion()) return;
   const rect = anchor.getBoundingClientRect();
   const layer = document.createElement('div');
@@ -244,6 +244,7 @@ export function celebrate(anchor: HTMLElement, pieces = 28): void {
     bit.style.animationDelay = `${Math.random() * 80}ms`;
     layer.appendChild(bit);
   }
-  document.body.appendChild(layer);
+  // Inside a fullscreen element (the projector), append there to be seen.
+  container.appendChild(layer);
   window.setTimeout(() => layer.remove(), 1400);
 }

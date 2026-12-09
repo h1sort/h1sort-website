@@ -8,8 +8,10 @@ import { EVENT } from '../lib/navidad';
 
 export interface Props {
   showEvent?: boolean;
+  /** Event name next to the logo (defaults to the Vibe Coding Challenge). */
+  event?: string;
 }
-const { showEvent = true } = Astro.props;
+const { showEvent = true, event = EVENT.name } = Astro.props;
 const LOGO_PATH = '/navidad/santander-logo.svg';
 const hasLogo = existsSync(join(process.cwd(), 'public', LOGO_PATH));
 ---
@@ -21,7 +23,7 @@ const hasLogo = existsSync(join(process.cwd(), 'public', LOGO_PATH));
   {showEvent && (
     <>
       <span class="nv-brand-divider" aria-hidden="true"></span>
-      <span class="nv-brand-event">{EVENT.name}</span>
+      <span class="nv-brand-event">{event}</span>
     </>
   )}
 </span>
