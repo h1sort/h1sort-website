@@ -36,8 +36,8 @@ export const EVENT = {
   brand: 'Santander',
   /** What the room votes on. Shown on every screen instead of the group title. */
   name: 'Vibe Coding Challenge',
-  purpose: 'Vota por los finalistas',
-  dateLabel: '7 · dic · 2026',
+  purpose: 'Vota por los ganadores',
+  dateLabel: '10 · dic · 2026',
   path: '/navidad/',
 } as const;
 
