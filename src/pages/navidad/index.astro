@@ -8,7 +8,7 @@ import { AWARDS_GROUP_CODES } from '../../lib/poll-limits';
 import '../../styles/navidad.css';
 import '../../styles/navidad-vote.css';
 
-const footerNotes = ['Votas con tu nombre', 'Una respuesta por dispositivo', 'Los resultados se revelan al cerrar cada pregunta'];
+const footerNotes = ['Una respuesta por dispositivo', 'Los resultados se revelan al cerrar cada pregunta'];
 
 // Welcome title, split per letter for the drop-in animation.
 const titleLines = [
@@ -116,7 +116,7 @@ const welcomeLines = titleLines.map((line) => ({
       </section>
 
       <footer class="nv-foot">
-        <p>{footerNotes.join(' · ')}</p>
+        <p><span id="footName">Votas con tu nombre</span> · {footerNotes.join(' · ')}</p>
         <a href="/">h1sort.com</a>
       </footer>
     </div>
@@ -296,7 +296,8 @@ const welcomeLines = titleLines.map((line) => ({
         </div>`;
     }
 
-    function voterAsMarkup() {
+    function voterAsMarkup(poll: Poll) {
+      if (poll.anonymous) return '<p class="nv-voter-as">Tu voto es anónimo.</p>';
       return `<p class="nv-voter-as">Votas como <strong>${escapeHtml(voterName.get())}</strong> · <button type="button" data-change-name>Cambiar</button></p>`;
     }
 
@@ -309,8 +310,10 @@ const welcomeLines = titleLines.map((line) => ({
       setMessage('roomMessage', '');
       voteForm.removeAttribute('aria-busy');
       renderProgress(polls);
+      byId<HTMLElement>('footName').textContent = poll.anonymous ? 'Votación anónima' : 'Votas con tu nombre';
 
-      if (!voterName.get()) {
+      // Anonymous questions skip the name step and send no name.
+      if (!poll.anonymous && !voterName.get()) {
         renderNameStep();
         return;
       }
@@ -329,7 +332,7 @@ const welcomeLines = titleLines.map((line) => ({
             <span data-counter>0 / ${maxLength}</span>
           </div>
           <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Enviar respuesta</button>
-          ${voterAsMarkup()}`;
+          ${voterAsMarkup(poll)}`;
         return;
       }
 
@@ -350,7 +353,7 @@ const welcomeLines = titleLines.map((line) => ({
             <p class="nv-rank-count" data-rank-count aria-live="polite">0 de ${size} lugares</p>
             <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar mi top ${size}</button>
           </div>
-          ${voterAsMarkup()}`;
+          ${voterAsMarkup(poll)}`;
         updateRankBallot(poll);
         return;
       }
@@ -370,7 +373,7 @@ const welcomeLines = titleLines.map((line) => ({
         <div class="nv-ballot-bar">
           <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Votar</button>
         </div>
-        ${voterAsMarkup()}`;
+        ${voterAsMarkup(poll)}`;
     }
 
     function updateRankBallot(poll: Poll) {
@@ -556,8 +559,8 @@ const welcomeLines = titleLines.map((line) => ({
         render();
         return;
       }
-      const name = voterName.get();
-      if (!name) { render(); return; }
+      const name = poll.anonymous ? undefined : voterName.get();
+      if (!poll.anonymous && !name) { render(); return; }
       let path: string;
       let body: Record<string, unknown>;
       if (poll.kind === 'text') {

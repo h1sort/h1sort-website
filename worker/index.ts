@@ -353,11 +353,11 @@ async function getAdminPollVotes(request: Request, env: Env, url: URL, pollId: s
   if (authError) return authError;
   if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
   const poll = await env.DB.prepare(
-    `SELECT p.kind, p.rank_size, g.code AS group_code FROM polls p JOIN poll_groups g ON g.id = p.group_id WHERE p.id = ?1`,
-  ).bind(pollId).first<{ kind: string; rank_size: number; group_code: string }>();
+    `SELECT p.kind, p.rank_size, p.anonymous, g.code AS group_code FROM polls p JOIN poll_groups g ON g.id = p.group_id WHERE p.id = ?1`,
+  ).bind(pollId).first<{ kind: string; rank_size: number; anonymous: number; group_code: string }>();
   if (!poll) return json({ error: 'poll not found' }, 404);
-  // Awards rooms are anonymous: nobody, admins included, sees who voted for whom.
-  if (isAwardsGroup(poll.group_code)) return json({ votes: [], anonymous: true }, 200);
+  // Anonymous questions and awards rooms: nobody, admins included, sees who voted for whom.
+  if (Number(poll.anonymous) === 1 || isAwardsGroup(poll.group_code)) return json({ votes: [], anonymous: true }, 200);
 
   if (poll.kind === 'text') {
     const rows = (await env.DB.prepare(
@@ -400,7 +400,7 @@ async function getAdminGroups(request: Request, env: Env, url: URL): Promise<Res
   const result = await env.DB.prepare(
     `SELECT g.id AS group_id, g.code AS group_code, g.title AS group_title,
             g.created_at AS group_created_at,
-            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length, p.rank_size,
+            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length, p.rank_size, p.anonymous,
             p.created_at AS poll_created_at, p.updated_at, p.opened_at, p.closed_at,
             o.id AS option_id, o.label, o.position,
             (SELECT COUNT(*) FROM poll_votes v
@@ -513,6 +513,9 @@ async function createAdminPoll(
     if (!maxLength) return json({ error: 'max length must be between 1 and 500' }, 400);
   }
 
+  if (body.anonymous !== undefined && typeof body.anonymous !== 'boolean') return json({ error: 'invalid anonymous' }, 400);
+  const anonymous = body.anonymous === true ? 1 : 0;
+
   const pollId = crypto.randomUUID();
   const options = kind === 'choice'
     ? labels!.map((label, position) => ({ id: crypto.randomUUID(), label, position }))
@@ -523,8 +526,8 @@ async function createAdminPoll(
     code = randomPollCode();
     const statements = [
       env.DB.prepare(
-        `INSERT INTO polls (id, group_id, code, question, kind, max_length, rank_size) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-      ).bind(pollId, groupId, code, question, kind, maxLength, rankSize),
+        `INSERT INTO polls (id, group_id, code, question, kind, max_length, rank_size, anonymous) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+      ).bind(pollId, groupId, code, question, kind, maxLength, rankSize, anonymous),
       ...options.map((option) =>
         env.DB.prepare(
           `INSERT INTO poll_options (id, poll_id, label, position) VALUES (?1, ?2, ?3, ?4)`,
@@ -769,10 +772,14 @@ async function updateAdminPoll(
   }
   // Any of: status, question (text), options [{id, label}] (renames only:
   // ids stay, so votes already cast stay attached to the renamed option).
+  // anonymous: true | false. Turning it on also erases the names already
+  // stored on that question's votes and answers.
   const hasStatus = body.status !== undefined;
   const hasQuestion = body.question !== undefined;
   const hasOptions = body.options !== undefined;
-  if (!hasStatus && !hasQuestion && !hasOptions) return json({ error: 'nothing to update' }, 400);
+  const hasAnonymous = body.anonymous !== undefined;
+  if (!hasStatus && !hasQuestion && !hasOptions && !hasAnonymous) return json({ error: 'nothing to update' }, 400);
+  if (hasAnonymous && typeof body.anonymous !== 'boolean') return json({ error: 'invalid anonymous' }, 400);
 
   const status = body.status;
   if (hasStatus && status !== 'draft' && status !== 'open' && status !== 'closed') {
@@ -836,6 +843,22 @@ async function updateAdminPoll(
   }
   if (statements.length) await env.DB.batch(statements);
 
+  if (hasAnonymous) {
+    const exists = await env.DB.prepare(`SELECT id FROM polls WHERE id = ?1`).bind(pollId).first();
+    if (!exists) return json({ error: 'poll not found' }, 404);
+    const statements = [
+      env.DB.prepare(`UPDATE polls SET anonymous = ?1, updated_at = datetime('now') WHERE id = ?2`)
+        .bind(body.anonymous === true ? 1 : 0, pollId),
+    ];
+    if (body.anonymous === true) {
+      statements.push(
+        env.DB.prepare(`UPDATE poll_votes SET voter_name = NULL WHERE poll_id = ?1`).bind(pollId),
+        env.DB.prepare(`UPDATE poll_text_answers SET voter_name = NULL WHERE poll_id = ?1`).bind(pollId),
+      );
+    }
+    await env.DB.batch(statements);
+  }
+
   if (hasStatus) {
     await env.DB.prepare(
       `UPDATE polls
@@ -878,7 +901,7 @@ async function getPublicGroup(
   const showCounts = isAwardsGroup(group.code) ? 0 : 1;
   const result = await env.DB.prepare(
     `SELECT p.rowid AS poll_order, p.id AS poll_id, p.code, p.question, p.status,
-            p.kind, p.max_length, p.rank_size,
+            p.kind, p.max_length, p.rank_size, p.anonymous,
             p.opened_at, p.closed_at, o.id AS option_id, o.label, o.position,
             CASE WHEN p.status = 'closed' AND ?2 = 1 THEN
               (SELECT COUNT(*) FROM poll_votes v
@@ -905,6 +928,7 @@ async function getPublicGroup(
     kind: PollKind;
     max_length: number | null;
     rank_size: number | null;
+    anonymous: number | null;
     opened_at: string | null;
     closed_at: string | null;
     option_id: string | null;
@@ -956,6 +980,7 @@ async function getPublicGroup(
         kind: row.kind,
         maxLength: row.max_length === null ? null : Number(row.max_length),
         rankSize: Number(row.rank_size ?? 1),
+        anonymous: Number(row.anonymous ?? 0) === 1 || !showCounts,
         openedAt: row.opened_at,
         closedAt: row.closed_at,
         voted: votedPollIds.has(row.poll_id),
@@ -1084,10 +1109,8 @@ async function createPublicVote(
   if (!poll) return json({ error: 'poll not found' }, 404);
   if (poll.kind !== 'choice') return json({ error: 'poll is not a choice question' }, 400);
   if (poll.status !== 'open') return json({ error: 'poll is not open' }, 409);
-  // Awards rooms are anonymous: no name is asked for or stored.
-  const pollGroup = await env.DB.prepare(`SELECT code FROM poll_groups WHERE id = ?1`)
-    .bind(poll.groupId).first<{ code: string }>();
-  const anonymous = isAwardsGroup(pollGroup?.code);
+  // Anonymous questions (and awards rooms): no name is asked for or stored.
+  const anonymous = poll.anonymous;
   const voterName = anonymous ? null : parseVoterName(body.name);
   if (!anonymous && !voterName) return json({ error: 'name required' }, 400);
 
@@ -1202,8 +1225,8 @@ async function createPublicAnswer(
 
   const answerText = boundedText(body.body, poll.maxLength ?? 500);
   if (!answerText) return json({ error: 'invalid answer' }, 400);
-  const voterName = parseVoterName(body.name);
-  if (!voterName) return json({ error: 'name required' }, 400);
+  const voterName = poll.anonymous ? null : parseVoterName(body.name);
+  if (!poll.anonymous && !voterName) return json({ error: 'name required' }, 400);
 
   const cookieName = voterCookieName(url);
   const existingToken = getCookie(request, cookieName);
@@ -1688,6 +1711,7 @@ function buildAdminGroups(rows: Record<string, unknown>[]): Record<string, unkno
         kind: String(row.kind ?? 'choice'),
         maxLength: row.max_length === null || row.max_length === undefined ? null : Number(row.max_length),
         rankSize: Number(row.rank_size ?? 1),
+        anonymous: Number(row.anonymous ?? 0) === 1 || isAwardsGroup(String(row.group_code)),
         createdAt: String(row.poll_created_at),
         updatedAt: String(row.updated_at),
         openedAt: row.opened_at === null ? null : String(row.opened_at),
@@ -1719,7 +1743,7 @@ async function getAdminPoll(db: D1Database, pollId: string): Promise<Record<stri
   const result = await db.prepare(
     `SELECT g.id AS group_id, g.code AS group_code, g.title AS group_title,
             g.created_at AS group_created_at,
-            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length, p.rank_size,
+            p.id AS poll_id, p.code, p.question, p.status, p.kind, p.max_length, p.rank_size, p.anonymous,
             p.created_at AS poll_created_at, p.updated_at, p.opened_at, p.closed_at,
             o.id AS option_id, o.label, o.position,
             (SELECT COUNT(*) FROM poll_votes v
@@ -1757,11 +1781,12 @@ async function getPollWithOptions(
   kind: PollKind;
   maxLength: number | null;
   rankSize: number;
+  anonymous: boolean;
   options: Array<Record<string, unknown> & { id: string }>;
 }) | null> {
   const poll = await db.prepare(
     `SELECT p.id, p.group_id, g.title AS group_title, p.code, p.question, p.status,
-            p.kind, p.max_length, p.rank_size, p.opened_at, p.closed_at
+            p.kind, p.max_length, p.rank_size, p.anonymous, p.opened_at, p.closed_at, g.code AS group_code
        FROM polls p JOIN poll_groups g ON g.id = p.group_id
       WHERE p.code = ?1${includeCounts ? " AND p.status = 'closed'" : ''}`,
   ).bind(code).first<{
@@ -1774,6 +1799,8 @@ async function getPollWithOptions(
     kind: PollKind;
     max_length: number | null;
     rank_size: number | null;
+    anonymous: number | null;
+    group_code: string;
     opened_at: string | null;
     closed_at: string | null;
   }>();
@@ -1789,6 +1816,7 @@ async function getPollWithOptions(
     kind: poll.kind,
     maxLength: poll.max_length === null || poll.max_length === undefined ? null : Number(poll.max_length),
     rankSize: Number(poll.rank_size ?? 1),
+    anonymous: Number(poll.anonymous ?? 0) === 1 || isAwardsGroup(poll.group_code),
     openedAt: poll.opened_at,
     closedAt: poll.closed_at,
   };
