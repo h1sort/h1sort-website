@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import MonosJungle from '../../components/MonosJungle.astro';
 import MonosVines from '../../components/MonosVines.astro';
 import MonosBrand from '../../components/MonosBrand.astro';
+import MonosMusic from '../../components/MonosMusic.astro';
 import { MONOS } from '../../lib/monos';
 import '../../styles/navidad.css';
 import '../../styles/navidad-vote.css';
@@ -38,6 +39,7 @@ const welcomeLines = titleLines.map((line) => ({
 
     <div class="nv-shell">
       <header class="nv-head">
+        <MonosMusic src={MONOS.song.src} title={MONOS.song.title} />
         <MonosBrand showEvent={false} />
       </header>
 

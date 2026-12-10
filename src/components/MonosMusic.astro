@@ -1,0 +1,63 @@
+---
+// The /monos/ song: starts as soon as someone enters, with a button to pause it.
+// Browsers may refuse sound before the first tap or key; then that gesture
+// (normally "Comenzar") starts it.
+const { src, title } = Astro.props as Props;
+export interface Props {
+  src: string;
+  title: string;
+}
+---
+
+<button class="mn-music" id="monosMusic" type="button" data-src={src} data-title={title} aria-pressed="false" aria-label={`Música: ${title}`}>
+  <span class="mn-music-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+  <span class="mn-music-title">{title}</span>
+</button>
+
+<script>
+  const button = document.getElementById('monosMusic') as HTMLButtonElement;
+  const audio = new Audio();
+  audio.loop = true;
+  audio.volume = 0.7;
+  let wanted = true;
+  const gestures = ['click', 'touchend', 'keydown'];
+
+  async function play() {
+    if (!wanted || document.hidden) return;
+    try {
+      await audio.play();
+      gestures.forEach((name) => document.removeEventListener(name, onGesture, true));
+    } catch { /* sound not allowed yet: the next gesture retries */ }
+  }
+
+  function onGesture(event: Event) {
+    if (event.target instanceof Node && button.contains(event.target)) return;
+    void play();
+  }
+
+  const sync = () => {
+    button.classList.toggle('is-playing', !audio.paused);
+    button.setAttribute('aria-pressed', String(!audio.paused));
+  };
+  audio.addEventListener('play', sync);
+  audio.addEventListener('pause', sync);
+
+  button.addEventListener('click', () => {
+    wanted = audio.paused;
+    if (wanted) void play();
+    else audio.pause();
+  });
+
+  // Quiet while the phone is locked or on another app; back when they return.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) audio.pause();
+    else void play();
+  });
+
+  gestures.forEach((name) => document.addEventListener(name, onGesture, true));
+  // No song (e.g. the Astro dev server has no /api): no button.
+  audio.addEventListener('error', () => { button.hidden = true; });
+  audio.src = button.dataset.src!;
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: button.dataset.title });
+  void play();
+</script>
