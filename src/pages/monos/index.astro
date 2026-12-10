@@ -138,8 +138,11 @@ const welcomeLines = titleLines.map((line) => ({
       categoryOf,
       fold,
       initials,
+      isRanked,
       podium,
       pollTotal,
+      scoreOf,
+      scoreText,
       toneOf,
       votos,
     } from '../../lib/monos';
@@ -178,7 +181,8 @@ const welcomeLines = titleLines.map((line) => ({
     let toastTimer = 0;
     let started = false;
     let prefetch: Promise<void> | null = null;
-    let pickedId = '';
+    /** Picked members; on a top N question, in place order. */
+    let picks: string[] = [];
 
     // Podium places this phone has revealed per question (0 = none).
     const reveal = {
@@ -243,7 +247,7 @@ const welcomeLines = titleLines.map((line) => ({
       `<span class="mn-avatar ${toneOf(option)}" aria-hidden="true">${escapeHtml(initials(option.label))}</span>`;
 
     // ---------------------------------------------------------------
-    // Ballot: every member is a tile, tap one, then Votar
+    // Ballot: every member is a tile, tap one (or the top N, in order), then Votar
     // ---------------------------------------------------------------
     function renderQuestion(poll: Poll, polls: Poll[]) {
       const changed = activePoll?.id !== poll.id;
@@ -257,7 +261,12 @@ const welcomeLines = titleLines.map((line) => ({
       voteForm.hidden = false;
       voteForm.removeAttribute('aria-busy');
       renderProgress(polls);
-      if (changed || !poll.options.some((option) => option.id === pickedId)) pickedId = '';
+      const size = poll.rankSize ?? 1;
+      const ranked = isRanked(poll);
+      picks = changed ? [] : picks.filter((id) => poll.options.some((option) => option.id === id)).slice(0, size);
+      if (ranked) {
+        roomLead.textContent = `${roomLead.textContent} Elige tu top ${size} en orden: el primero que toques es tu 1º lugar.`.trim();
+      }
       const filter = changed ? '' : voteForm.querySelector<HTMLInputElement>('[data-filter]')?.value ?? '';
       const withFilter = poll.options.length > FILTER_FROM;
 
@@ -268,10 +277,9 @@ const welcomeLines = titleLines.map((line) => ({
             <input class="nv-input" data-filter type="search" enterkeyhint="search" maxlength="60" spellcheck="false"
               placeholder="Nombre o apodo" value="${escapeHtml(filter)}" />
           </label>` : ''}
-        <div class="mn-members" role="radiogroup" aria-label="Elige al mono">
+        <div class="mn-members" role="${ranked ? 'group' : 'radiogroup'}" aria-label="${ranked ? `Elige tu top ${size}` : 'Elige al mono'}">
           ${poll.options.map((option) => `
-            <button class="mn-member${option.id === pickedId ? ' is-picked' : ''}" type="button" role="radio"
-              aria-checked="${option.id === pickedId}" data-member="${option.id}" data-name="${escapeHtml(fold(option.label))}">
+            <button class="mn-member" type="button" ${ranked ? '' : 'role="radio"'} data-member="${option.id}" data-name="${escapeHtml(fold(option.label))}">
               ${avatar(option)}
               <span class="mn-member-name">${escapeHtml(option.label)}</span>
               <span class="mn-member-pick" aria-hidden="true">🍌</span>
@@ -292,7 +300,7 @@ const welcomeLines = titleLines.map((line) => ({
       voteForm.querySelectorAll<HTMLElement>('[data-member]').forEach((tile) => {
         const words = (tile.dataset.name ?? '').split(' ');
         const match = terms.every((term) => words.some((word) => word.startsWith(term)));
-        tile.hidden = !match && tile.dataset.member !== pickedId;
+        tile.hidden = !match && !picks.includes(tile.dataset.member!);
         if (!tile.hidden) visible += 1;
       });
       const empty = voteForm.querySelector<HTMLElement>('[data-empty]');
@@ -302,13 +310,22 @@ const welcomeLines = titleLines.map((line) => ({
     function updateSubmit() {
       const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
       if (!submit || !activePoll) return;
-      const option = activePoll.options.find((candidate) => candidate.id === pickedId);
-      submit.disabled = !option;
-      submit.textContent = option ? `Votar por ${option.label}` : 'Elige a un mono';
+      const size = activePoll.rankSize ?? 1;
+      const ranked = isRanked(activePoll);
+      const option = activePoll.options.find((candidate) => candidate.id === picks[0]);
+      submit.disabled = picks.length !== size;
+      if (ranked) submit.textContent = picks.length < size ? `Elige tu ${picks.length + 1}º lugar` : `Votar mi top ${size}`;
+      else submit.textContent = option ? `Votar por ${option.label}` : 'Elige a un mono';
       voteForm.querySelectorAll<HTMLElement>('[data-member]').forEach((tile) => {
-        const picked = tile.dataset.member === pickedId;
+        const place = picks.indexOf(tile.dataset.member!) + 1;
+        const picked = place > 0;
         tile.classList.toggle('is-picked', picked);
-        tile.setAttribute('aria-checked', String(picked));
+        tile.setAttribute(ranked ? 'aria-pressed' : 'aria-checked', String(picked));
+        if (!ranked) return;
+        const name = tile.querySelector('.mn-member-name')!.textContent ?? '';
+        tile.setAttribute('aria-label', picked ? `${name}, ${place}º lugar` : name);
+        tile.querySelector('.mn-member-pick')!.textContent = picked ? `${place}º` : '';
+        tile.setAttribute('aria-disabled', String(!picked && picks.length >= size));
       });
     }
 
@@ -319,8 +336,11 @@ const welcomeLines = titleLines.map((line) => ({
 
     voteForm.addEventListener('click', (event) => {
       const tile = (event.target as Element).closest<HTMLElement>('[data-member]');
-      if (!tile || voteForm.getAttribute('aria-busy') === 'true') return;
-      pickedId = pickedId === tile.dataset.member ? '' : tile.dataset.member!;
+      if (!tile || !activePoll || voteForm.getAttribute('aria-busy') === 'true') return;
+      const id = tile.dataset.member!;
+      if (picks.includes(id)) picks = picks.filter((pick) => pick !== id);
+      else if (!isRanked(activePoll)) picks = [id];
+      else if (picks.length < (activePoll.rankSize ?? 1)) picks.push(id);
       updateSubmit();
     });
 
@@ -340,13 +360,14 @@ const welcomeLines = titleLines.map((line) => ({
       const tiers = tiersOf(poll);
       const next = tiers[tiers.length - 1 - step];
       if (!next) return '';
-      return next.place === 1 ? `¡Revelar al ${categoryOf(poll.question).title}!` : `Revelar el ${next.place}º lugar`;
+      return next.place === 1 ? '¡Revelar al Mono del año!' : `Revelar el ${next.place}º lugar`;
     }
 
     function resultsBlock(poll: Poll, fresh: number) {
       const category = categoryOf(poll.question);
       const tiers = tiersOf(poll);
       const total = pollTotal(poll);
+      const scoreTotal = poll.options.reduce((sum, option) => sum + scoreOf(poll, option), 0);
       const step = Math.min(reveal.get(poll.id), tiers.length);
       const done = step >= tiers.length;
       if (!tiers.length) {
@@ -363,17 +384,17 @@ const welcomeLines = titleLines.map((line) => ({
           <li class="mn-place mn-place-${tier.place}${shown ? (order === fresh ? ' is-shown' : '') : ' is-hidden'}" ${tier.place === 1 ? 'data-first' : ''}>
             <span class="mn-place-medal" aria-hidden="true">${medal[tier.place]}</span>
             <span class="mn-place-label">${placeName[tier.place]}${tier.people.length > 1 ? ' · empate' : ''}</span>
-            ${shown ? `<span class="mn-place-people">${names}</span><span class="mn-place-votes">${votos(tier.count)}</span>`
+            ${shown ? `<span class="mn-place-people">${names}</span><span class="mn-place-votes">${scoreText(poll, tier.count)}</span>`
               : '<span class="mn-place-people mn-place-secret">?</span>'}
           </li>`;
       }).join('');
       const ranking = done ? `
         <details class="mn-all">
-          <summary>Todos los votos</summary>
-          <ol>${[...poll.options].sort((left, right) => (right.count ?? 0) - (left.count ?? 0) || left.label.localeCompare(right.label, 'es'))
+          <summary>${isRanked(poll) ? 'Todos los puntos' : 'Todos los votos'}</summary>
+          <ol>${[...poll.options].sort((left, right) => scoreOf(poll, right) - scoreOf(poll, left) || (right.count ?? 0) - (left.count ?? 0) || left.label.localeCompare(right.label, 'es'))
             .map((option) => {
-              const count = option.count ?? 0;
-              const width = total ? Math.round((count / total) * 100) : 0;
+              const count = scoreOf(poll, option);
+              const width = scoreTotal ? Math.round((count / scoreTotal) * 100) : 0;
               return `<li><span>${escapeHtml(option.label)}</span><span class="mn-all-bar"><span style="width:${width}%"></span></span><span>${count}</span></li>`;
             }).join('')}</ol>
         </details>` : '';
@@ -408,7 +429,7 @@ const welcomeLines = titleLines.map((line) => ({
     // ---------------------------------------------------------------
     function renderIdle(polls: Poll[], justVoted: boolean) {
       activePoll = null;
-      pickedId = '';
+      picks = [];
       voteForm.innerHTML = '';
       voteForm.hidden = true;
       setMessage('roomMessage', '');
@@ -516,8 +537,9 @@ const welcomeLines = titleLines.map((line) => ({
 
     voteForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      if (!activePoll || voteForm.getAttribute('aria-busy') === 'true' || !pickedId) return;
+      if (!activePoll || voteForm.getAttribute('aria-busy') === 'true') return;
       const poll = activePoll;
+      if (picks.length !== (poll.rankSize ?? 1)) return;
       const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit')!;
       voteForm.setAttribute('aria-busy', 'true');
       submit.disabled = true;
@@ -527,14 +549,14 @@ const welcomeLines = titleLines.map((line) => ({
       try {
         await requestJson(`/api/polls/public/${encodeURIComponent(poll.code)}/votes`, {
           method: 'POST',
-          body: JSON.stringify({ optionId: pickedId }),
+          body: JSON.stringify(isRanked(poll) ? { optionIds: picks } : { optionId: picks[0] }),
         });
         bananaBurst(submit);
-        pickedId = '';
+        picks = [];
         await loadGroup(true);
       } catch (error) {
-        if (error instanceof ApiError && (error.status === 409 || error.status === 404 || error.message === 'invalid option')) {
-          pickedId = '';
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404 || error.message === 'invalid option' || error.message === 'invalid ranking')) {
+          picks = [];
           await loadGroup().catch(() => undefined);
           toast(errorEs(error, 'La votación cambió. Vuelve a elegir.'));
           return;

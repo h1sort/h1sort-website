@@ -242,6 +242,8 @@ body:has(.navidad.monos) { background: #0a2a16; }
   transform: scale(0.4) rotate(-30deg);
   transition: opacity 0.2s var(--ease), transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+.mn-member[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+.mn-member[aria-pressed] .mn-member-pick { font-family: var(--nv-mono); font-size: 1rem; font-weight: 700; color: var(--nv-red-deep); }
 .mn-member.is-picked .mn-member-pick { opacity: 1; transform: none; }
 .mn-member.is-picked .mn-avatar { animation: mn-bounce 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes mn-bounce { 40% { transform: scale(1.18) rotate(-6deg); } }
