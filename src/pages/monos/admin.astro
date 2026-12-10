@@ -1,0 +1,864 @@
+---
+import Base from '../../layouts/Base.astro';
+import MonosJungle from '../../components/MonosJungle.astro';
+import MonosVines from '../../components/MonosVines.astro';
+import MonosBrand from '../../components/MonosBrand.astro';
+import { MONOS, CATEGORIES } from '../../lib/monos';
+import { MAX_POLL_OPTIONS } from '../../lib/poll-limits';
+import '../../styles/navidad.css';
+import '../../styles/navidad-admin.css';
+import '../../styles/premios.css';
+import '../../styles/monos.css';
+
+const stageKeys = [
+  { key: '← →', label: 'Premio' },
+  { key: 'A', label: 'Abrir' },
+  { key: 'C', label: 'Cerrar' },
+  { key: 'R / Espacio', label: 'Revelar' },
+  { key: 'H', label: 'Ocultar' },
+  { key: 'F', label: 'Pantalla completa' },
+  { key: 'Esc', label: 'Salir' },
+];
+---
+
+<Base
+  title={`Anfitrión · ${MONOS.name}`}
+  description="Panel del anfitrión para el Mono del año 2026."
+  path="/monos/admin"
+  assistant={false}
+  lang="es"
+  noindex
+>
+  <main class="navidad monos nv-admin pm-admin mn-admin">
+    <MonosJungle density={0.12} />
+    <MonosVines monkey={false} />
+
+    <div class="nv-admin-shell">
+      <header class="nv-admin-top">
+        <MonosBrand />
+        <div class="nv-admin-actions" id="topActions" hidden>
+          <span class="nv-admin-user" id="adminUser"></span>
+          <button class="nv-btn nv-btn-gold nv-btn-sm" id="stageButton" type="button">Proyectar</button>
+          <button class="nv-btn nv-btn-sm nv-btn-onred" id="logoutButton" type="button">Salir</button>
+        </div>
+      </header>
+
+      <section class="nv-admin-boot" id="bootView">Cargando...</section>
+
+      <!-- Login -->
+      <section class="nv-login" id="loginView" hidden>
+        <div class="nv-login-copy">
+          <p class="nv-eyebrow">Anfitrión · {MONOS.group} {MONOS.emoji}</p>
+          <h1>Mono <em>del año.</em></h1>
+          <p>Arma la votación con la lista de los Monos, comparte el link en el grupo y ciérrala cuando quieras: cada quien revela el podio en su celular, o lo proyectas si están juntos.</p>
+        </div>
+        <form class="nv-card nv-login-card" id="loginForm">
+          <label class="nv-field">
+            <span>Usuario</span>
+            <input class="nv-input" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="128" required />
+          </label>
+          <label class="nv-field">
+            <span>Contraseña</span>
+            <input class="nv-input" name="password" type="password" autocomplete="current-password" maxlength="1024" required />
+          </label>
+          <button class="nv-btn nv-btn-block" type="submit">Entrar</button>
+          <p class="nv-note" id="loginMessage" role="status" aria-live="polite"></p>
+          <p class="nv-login-hint">Cada anfitrión entra con su propio usuario.</p>
+        </form>
+      </section>
+
+      <!-- Dashboard -->
+      <section class="nv-dash" id="dashView" hidden>
+        <div class="nv-card nv-block" id="noRoom" hidden>
+          <p class="nv-eyebrow nv-red-text">01 · Empezar</p>
+          <h2>Todavía no hay sala para los Monos</h2>
+          <p class="nv-hint">Se crea una votación llamada «{MONOS.roomTitle}» con su propio link y QR.</p>
+          <div class="nv-btn-row">
+            <button class="nv-btn" type="button" id="createRoom">Crear la sala</button>
+          </div>
+          <p class="nv-note" id="createMessage" role="status" aria-live="polite"></p>
+        </div>
+
+        <div id="roomPanels" hidden>
+          <div class="nv-card nv-block nv-share">
+            <figure class="nv-qr">
+              <img id="shareQr" alt="Código QR de la votación" width="220" height="220" />
+            </figure>
+            <div class="nv-share-copy">
+              <p class="nv-eyebrow nv-red-text">01 · Un link para todo el grupo</p>
+              <h2 id="shareTitle"></h2>
+              <a class="nv-share-url" id="shareUrl" target="_blank" rel="noopener"></a>
+              <p class="nv-share-code">Código para teclear: <strong id="shareCode"></strong></p>
+              <div class="nv-btn-row">
+                <button class="nv-btn" type="button" data-action="copy">Copiar mensaje para WhatsApp</button>
+                <button class="nv-btn nv-btn-gold" type="button" data-action="stage">Proyectar</button>
+                <a class="nv-btn nv-btn-ghost" id="qrDownload" download>Descargar QR</a>
+              </div>
+            </div>
+          </div>
+
+          <form class="nv-card nv-block pm-setup" id="setupForm" hidden>
+            <div class="nv-block-head">
+              <div>
+                <p class="nv-eyebrow nv-red-text">02 · Preparar</p>
+                <h2 id="setupTitle">Crea la votación</h2>
+              </div>
+            </div>
+            <label class="nv-field">
+              <span>Los Monos, uno por línea (nombre o apodo, como los conoce el grupo)</span>
+              <textarea class="nv-input" name="people" required placeholder="Carlos&#10;El Pato&#10;Memo"></textarea>
+            </label>
+            <div class="pm-setup-foot">
+              <p class="nv-hint" id="setupCount">De 2 a {MAX_POLL_OPTIONS} monos. La votación queda en borrador hasta que la abras.</p>
+              <button class="nv-btn" type="submit" id="setupButton">Crear votación</button>
+            </div>
+            <p class="nv-note" id="setupMessage" role="status" aria-live="polite"></p>
+          </form>
+
+          <div class="nv-card nv-block">
+            <div class="nv-block-head">
+              <div>
+                <p class="nv-eyebrow nv-red-text">03 · Votación</p>
+                <h2>Abre, cierra y revela</h2>
+              </div>
+              <div class="nv-btn-row">
+                <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-group-status="open">Abrir todas</button>
+                <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-group-status="closed">Cerrar todas</button>
+                <button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-reset-all>Reiniciar todas</button>
+              </div>
+            </div>
+            <ol class="nv-poll-list" id="pollList"></ol>
+            <p class="nv-hint pm-dash-hint">Los celulares ven los resultados en cuanto cierras la votación, y cada quien revela 3º, 2º y 1º lugar en su pantalla. La votación es anónima: nadie, ni tú, ve quién votó por quién. Para renombrar a alguien o agregar a un mono, usa <a href="/navidad/admin/">/navidad/admin/</a> (Editar).</p>
+            <p class="nv-sync" id="syncNote" aria-live="off"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Projector stage -->
+    <section class="nv-stage pm-stage" id="stage" hidden aria-label="Pantalla para proyectar">
+      <MonosJungle density={0.3} />
+      <MonosVines />
+      <header class="nv-stage-top">
+        <MonosBrand />
+        <span class="nv-stage-group">{MONOS.dateLabel}</span>
+      </header>
+      <div class="nv-stage-body">
+        <div class="nv-stage-main" id="stageMain"></div>
+        <aside class="nv-stage-qr">
+          <img id="stageQr" alt="Código QR para votar" />
+          <p class="nv-stage-qr-cta">Escanea y vota</p>
+          <p class="nv-stage-qr-url" id="stageUrl"></p>
+          <p class="nv-stage-qr-code">Código <strong id="stageCode"></strong></p>
+        </aside>
+      </div>
+      <nav class="nv-stage-controls" id="stageControls" aria-label="Controles">
+        <button type="button" data-stage="prev" aria-label="Premio anterior">‹</button>
+        <span class="nv-stage-pos" id="stagePos"></span>
+        <button type="button" data-stage="next" aria-label="Premio siguiente">›</button>
+        <button type="button" class="is-open" data-stage="open">Abrir</button>
+        <button type="button" data-stage="close">Cerrar votación</button>
+        <button type="button" class="is-close" data-stage="reveal">Revelar</button>
+        <button type="button" data-stage="hide">Ocultar</button>
+        <button type="button" data-stage="fullscreen">Pantalla completa</button>
+        <button type="button" data-stage="exit">Salir</button>
+        <span class="nv-stage-keys">{stageKeys.map((item) => <span><kbd>{item.key}</kbd> {item.label}</span>)}</span>
+      </nav>
+    </section>
+  </main>
+
+  <script>
+    import QRCode from 'qrcode';
+    import {
+      ApiError,
+      type Poll,
+      type PollGroup,
+      type PollStatus,
+      errorEs,
+      escapeHtml,
+      prefersReducedMotion,
+      prettyCode,
+      requestJson,
+    } from '../../lib/navidad';
+    import {
+      CATEGORIES,
+      MONOS,
+      type Category,
+      type PodiumTier,
+      bananaBurst,
+      categoryOf,
+      categoryQuestion,
+      monosVoterUrl,
+      podium,
+      shareText,
+      votos,
+    } from '../../lib/monos';
+    import { MAX_POLL_OPTIONS } from '../../lib/poll-limits';
+
+    const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const bootView = byId<HTMLElement>('bootView');
+    const loginView = byId<HTMLElement>('loginView');
+    const dashView = byId<HTMLElement>('dashView');
+    const topActions = byId<HTMLElement>('topActions');
+    const loginForm = byId<HTMLFormElement>('loginForm');
+    const setupForm = byId<HTMLFormElement>('setupForm');
+    const roomPanels = byId<HTMLElement>('roomPanels');
+    const noRoom = byId<HTMLElement>('noRoom');
+    const pollList = byId<HTMLElement>('pollList');
+    const stage = byId<HTMLElement>('stage');
+    const stageMain = byId<HTMLElement>('stageMain');
+
+    const DASH_REFRESH_MS = 8000;
+    const STAGE_REFRESH_MS = 4000;
+    const REVEAL_KEY = 'monos-2026-stage-reveal';
+
+    // Category art: the emoji in the same box the Premios icons use.
+    const iconOf = (category: Category) => `<span class="mn-emoji-icon" aria-hidden="true">${category.emoji}</span>`;
+
+    let room: PollGroup | null = null;
+    let stageIndex = -1;
+    let stageKey = '';
+    let stageQrFor = '';
+    let shareQrFor = '';
+    let refreshTimer = 0;
+    let lastSync = 0;
+    let controlsTimer = 0;
+    const peeking = new Set<string>();
+
+    // How many podium places each category has revealed on the projector
+    // (0 = hidden). Kept in this browser so a reload keeps the show going.
+    const reveal = {
+      all(): Record<string, number> {
+        try { return JSON.parse(localStorage.getItem(REVEAL_KEY) ?? '{}') as Record<string, number>; } catch { return {}; }
+      },
+      get(pollId: string) { return Number(this.all()[pollId] ?? 0); },
+      set(pollId: string, step: number) {
+        const next = { ...this.all(), [pollId]: step };
+        try { localStorage.setItem(REVEAL_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+      },
+    };
+
+    const setMessage = (id: string, message: string, error = false) => {
+      const element = byId<HTMLElement>(id);
+      element.textContent = message;
+      element.classList.toggle('is-error', error);
+    };
+
+    const setBusy = (form: HTMLFormElement, busy: boolean) => {
+      form.querySelectorAll<HTMLButtonElement>('button').forEach((button) => { button.disabled = busy; });
+      form.setAttribute('aria-busy', String(busy));
+    };
+
+    // The admin API lists questions newest first; the room votes them in
+    // creation order.
+    const orderedPolls = () => (room ? [...room.polls].reverse() : []);
+    const statusText: Record<PollStatus, string> = { draft: 'Borrador', open: 'Votación abierta', closed: 'Cerrada' };
+    const pollTotal = (poll: Poll) => poll.options.reduce((sum, option) => sum + (option.count ?? 0), 0);
+    const tiersOf = (poll: Poll): PodiumTier[] => podium(poll, 3);
+    const fullyRevealed = (poll: Poll) => poll.status === 'closed' && tiersOf(poll).length > 0 && reveal.get(poll.id) >= tiersOf(poll).length;
+
+    function qrDataUrl(url: string, width: number) {
+      return QRCode.toDataURL(url, { width, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#14261aff', light: '#ffffffff' } });
+    }
+
+    // ---------------------------------------------------------------
+    // Views
+    // ---------------------------------------------------------------
+    function showLogin() {
+      bootView.hidden = true;
+      dashView.hidden = true;
+      topActions.hidden = true;
+      loginView.hidden = false;
+      closeStage();
+      requestAnimationFrame(() => loginForm.querySelector<HTMLInputElement>('input[name="username"]')?.focus());
+    }
+
+    function setUser(username?: string) {
+      byId<HTMLElement>('adminUser').textContent = username ? `Sesión: ${username}` : '';
+    }
+
+    async function showDashboard() {
+      bootView.hidden = true;
+      loginView.hidden = true;
+      dashView.hidden = false;
+      topActions.hidden = false;
+      await refresh();
+    }
+
+    async function refresh() {
+      try {
+        const data = await requestJson<{ groups: PollGroup[] }>('/api/polls/admin/groups');
+        // Newest room with this title (the admin API lists newest first).
+        room = data.groups.find((group) => group.title === MONOS.roomTitle) ?? null;
+        lastSync = Date.now();
+        renderDashboard();
+        if (!stage.hidden) renderStage();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          showLogin();
+          return;
+        }
+        byId<HTMLElement>('syncNote').textContent = 'Sin conexión con el servidor. Reintentando...';
+      } finally {
+        scheduleRefresh();
+      }
+    }
+
+    function scheduleRefresh() {
+      window.clearTimeout(refreshTimer);
+      if (dashView.hidden) return;
+      refreshTimer = window.setTimeout(() => {
+        if (document.hidden) scheduleRefresh();
+        else void refresh();
+      }, stage.hidden ? DASH_REFRESH_MS : STAGE_REFRESH_MS);
+    }
+
+    function missingCategories(polls: Poll[]) {
+      const present = new Set(polls.map((poll) => categoryOf(poll.question).title));
+      return CATEGORIES.filter((category) => !present.has(category.title));
+    }
+
+    function renderDashboard() {
+      noRoom.hidden = Boolean(room);
+      roomPanels.hidden = !room;
+      if (!room) return;
+
+      const url = monosVoterUrl(location.origin, room.code);
+      byId<HTMLElement>('shareTitle').textContent = room.title;
+      const link = byId<HTMLAnchorElement>('shareUrl');
+      link.href = url;
+      link.textContent = url.replace(/^https?:\/\//, '');
+      byId<HTMLElement>('shareCode').textContent = prettyCode(room.code);
+      if (shareQrFor !== url) {
+        shareQrFor = url;
+        void qrDataUrl(url, 440).then((source) => { byId<HTMLImageElement>('shareQr').src = source; });
+        void qrDataUrl(url, 1400).then((source) => {
+          const download = byId<HTMLAnchorElement>('qrDownload');
+          download.href = source;
+          download.download = `monos-2026-qr-${room!.code}.png`;
+        });
+      }
+
+      const polls = orderedPolls();
+      const missing = missingCategories(polls);
+      setupForm.hidden = missing.length === 0;
+      byId<HTMLElement>('setupTitle').textContent = missing.length === CATEGORIES.length
+        ? (CATEGORIES.length === 1 ? `Crea la votación del ${CATEGORIES[0].title}` : `Crea los ${CATEGORIES.length} premios`)
+        : `Faltan ${missing.length} ${missing.length === 1 ? 'premio' : 'premios'}: ${missing.map((category) => category.title).join(', ')}`;
+      // Prefill the list from an existing category when only some are missing.
+      const people = setupForm.querySelector<HTMLTextAreaElement>('textarea[name="people"]')!;
+      if (!people.value && polls[0]?.options.length) people.value = polls[0].options.map((option) => option.label).join('\n');
+      updateSetupCount();
+
+      byId<HTMLElement>('syncNote').textContent = `Conteos en vivo · actualizado ${new Date(lastSync).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      pollList.innerHTML = polls.length ? polls.map((poll, index) => {
+        const category = categoryOf(poll.question);
+        const total = pollTotal(poll);
+        const step = reveal.get(poll.id);
+        const tiers = tiersOf(poll);
+        const revealChip = poll.status === 'closed'
+          ? (fullyRevealed(poll) ? '<span class="nv-chip pm-reveal-chip">Revelada</span>'
+            : step > 0 ? `<span class="nv-chip pm-reveal-chip">Revelando ${step}/${tiers.length}</span>`
+            : '<span class="nv-chip nv-chip-draft">Sin revelar</span>')
+          : '';
+        const actions = poll.status === 'open'
+          ? `<button class="nv-btn nv-btn-sm" type="button" data-poll="${poll.id}" data-status="closed">Cerrar votación</button>`
+          : `<button class="nv-btn nv-btn-sm nv-btn-pine" type="button" data-poll="${poll.id}" data-status="open">${poll.status === 'closed' ? 'Reabrir' : 'Abrir votación'}</button>`;
+        return `
+          <li class="nv-poll is-${poll.status}">
+            <div class="nv-poll-top">
+              <span class="nv-poll-index">${String(index + 1).padStart(2, '0')}</span>
+              <span class="nv-chip nv-chip-${poll.status}">${statusText[poll.status]}</span>
+              ${revealChip}
+              <span class="nv-poll-count"><strong>${total}</strong> ${total === 1 ? 'voto' : 'votos'}</span>
+            </div>
+            <div class="pm-cat-head">
+              <span class="pm-category-icon">${iconOf(category)}</span>
+              <div><h3>${escapeHtml(category.title)}</h3><p>${escapeHtml(category.description)} · ${poll.options.length} monos</p></div>
+            </div>
+            ${peeking.has(poll.id) ? topMarkup(tiers) : ''}
+            <div class="nv-btn-row">
+              ${actions}
+              <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-project="${index}">Proyectar esta</button>
+              <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-peek="${poll.id}" aria-expanded="${peeking.has(poll.id)}">${peeking.has(poll.id) ? 'Ocultar top 3' : 'Ver top 3'}</button>
+              ${step > 0 ? `<button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-unreveal="${poll.id}">Ocultar revelación</button>` : ''}
+              ${total > 0 || poll.status !== 'draft' ? `<button class="nv-btn nv-btn-ghost nv-btn-sm nv-btn-danger" type="button" data-reset="${poll.id}">Reiniciar</button>` : ''}
+            </div>
+          </li>`;
+      }).join('') : '<li class="nv-poll-empty">Aún no hay votación. Créala arriba con la lista de los Monos.</li>';
+    }
+
+    function topMarkup(tiers: PodiumTier[]) {
+      if (!tiers.length) return '<p class="pm-top-empty">Todavía no hay votos.</p>';
+      return `<ol class="pm-top">${tiers.map((tier) => `
+        <li><span>${tier.place}º · ${tier.people.map((person) => escapeHtml(person.label)).join(' · ')}${tier.people.length > 1 ? ' (empate)' : ''}</span><span>${votos(tier.count)}</span></li>`).join('')}</ol>`;
+    }
+
+    // ---------------------------------------------------------------
+    // Setup: one choice question per category, the attendees as options
+    // ---------------------------------------------------------------
+    function parsePeople(): string[] {
+      const raw = setupForm.querySelector<HTMLTextAreaElement>('textarea[name="people"]')!.value;
+      const seen = new Set<string>();
+      const people: string[] = [];
+      for (const line of raw.split(/\r?\n/)) {
+        // Excel rows can come with a number and a tab ("14\tALEJANDRO ...\t1").
+        const cells = line.split('\t').map((cell) => cell.trim()).filter((cell) => cell && !/^\d+$/.test(cell));
+        const name = (cells[0] ?? '').replace(/\s+/g, ' ').slice(0, 120);
+        const key = name.toLocaleLowerCase('es-MX');
+        if (!name || seen.has(key) || /^nombre$/i.test(name)) continue;
+        seen.add(key);
+        people.push(name);
+      }
+      return people;
+    }
+
+    function updateSetupCount() {
+      const count = parsePeople().length;
+      byId<HTMLElement>('setupCount').textContent = count
+        ? `${count} ${count === 1 ? 'mono' : 'monos'}${count > MAX_POLL_OPTIONS ? `: el máximo es ${MAX_POLL_OPTIONS}` : ''}. La votación queda en borrador hasta que la abras.`
+        : `De 2 a ${MAX_POLL_OPTIONS} monos. La votación queda en borrador hasta que la abras.`;
+    }
+
+    setupForm.addEventListener('input', updateSetupCount);
+
+    setupForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!room) return;
+      const people = parsePeople();
+      if (people.length < 2 || people.length > MAX_POLL_OPTIONS) {
+        setMessage('setupMessage', `Escribe de 2 a ${MAX_POLL_OPTIONS} nombres distintos, uno por línea.`, true);
+        return;
+      }
+      const missing = missingCategories(orderedPolls());
+      if (!window.confirm(`¿Crear ${missing.length === 1 ? `«${missing[0].title}»` : `${missing.length} premios`} con ${people.length} monos?`)) return;
+      setBusy(setupForm, true);
+      let created = 0;
+      try {
+        // One at a time, so the room keeps the slide's order.
+        for (const category of missing) {
+          setMessage('setupMessage', `Creando ${category.title}...`);
+          await requestJson(`/api/polls/admin/groups/${room.id}/polls`, {
+            method: 'POST',
+            body: JSON.stringify({ question: categoryQuestion(category), kind: 'choice', labels: people, rankSize: 1, anonymous: true }),
+          });
+          created += 1;
+        }
+        setMessage('setupMessage', `Listo: ${created} ${created === 1 ? 'premio creado' : 'premios creados'}.`);
+      } catch (error) {
+        setMessage('setupMessage', `${created ? `Se crearon ${created}. ` : ''}${errorEs(error, 'No se pudo crear la votación.')}`, true);
+      } finally {
+        setBusy(setupForm, false);
+        await refresh();
+      }
+    });
+
+    // ---------------------------------------------------------------
+    // Projector stage
+    // ---------------------------------------------------------------
+    function openStage(index?: number) {
+      if (!room) return;
+      const polls = orderedPolls();
+      stageIndex = index ?? polls.findIndex((poll) => poll.status === 'open');
+      stageKey = '';
+      stage.hidden = false;
+      document.documentElement.classList.add('nv-stage-open');
+      wakeControls();
+      renderStage();
+      void refresh();
+    }
+
+    function closeStage() {
+      if (stage.hidden) return;
+      stage.hidden = true;
+      document.documentElement.classList.remove('nv-stage-open');
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      scheduleRefresh();
+      renderDashboard();
+    }
+
+    const categoryBlock = (poll: Poll, compact = false) => {
+      const category = categoryOf(poll.question);
+      return `
+        <div class="pm-stage-cat">
+          <span class="pm-stage-icon">${iconOf(category)}</span>
+          <div>
+            <h1 class="nv-stage-question${compact ? ' is-compact' : ''}">${escapeHtml(category.title)}</h1>
+            ${compact ? '' : `<p class="pm-stage-desc">${escapeHtml(category.description)}</p>`}
+          </div>
+        </div>`;
+    };
+
+    function renderStage() {
+      if (!room) { closeStage(); return; }
+      const polls = orderedPolls();
+      // -1 = welcome, polls.length = winners recap.
+      stageIndex = Math.max(-1, Math.min(stageIndex, polls.length));
+      const poll = stageIndex >= 0 && stageIndex < polls.length ? polls[stageIndex] : null;
+      const url = monosVoterUrl(location.origin, room.code);
+      const step = poll ? reveal.get(poll.id) : 0;
+      const tiers = poll ? tiersOf(poll) : [];
+
+      byId<HTMLElement>('stageUrl').textContent = url.replace(/^https?:\/\//, '').replace(/\?g=.*$/, '');
+      byId<HTMLElement>('stageCode').textContent = prettyCode(room.code);
+      byId<HTMLElement>('stagePos').textContent = poll ? `${stageIndex + 1} / ${polls.length}`
+        : stageIndex < 0 ? `Inicio · ${polls.length}` : 'Resumen';
+      if (stageQrFor !== url) {
+        stageQrFor = url;
+        void qrDataUrl(url, 900).then((source) => { byId<HTMLImageElement>('stageQr').src = source; });
+      }
+
+      const controls = byId<HTMLElement>('stageControls');
+      const button = (name: string) => controls.querySelector<HTMLButtonElement>(`[data-stage="${name}"]`)!;
+      button('open').disabled = !poll || poll.status === 'open';
+      button('close').disabled = !poll || poll.status !== 'open';
+      button('reveal').disabled = !poll || poll.status !== 'closed' || step >= tiers.length;
+      button('hide').disabled = !poll || step === 0;
+      button('prev').disabled = stageIndex <= -1;
+      button('next').disabled = stageIndex >= polls.length;
+
+      const revealing = Boolean(poll && poll.status === 'closed' && step > 0);
+      stage.classList.toggle('pm-hide-qr', revealing || stageIndex === polls.length);
+      stage.classList.toggle('is-results', Boolean(poll && poll.status === 'closed'));
+
+      const key = poll ? `${poll.id}:${poll.status}:${step}` : `screen:${stageIndex}:${polls.map((item) => `${item.id}${fullyRevealed(item) ? 'r' : ''}`).join(',')}`;
+      if (key === stageKey) {
+        if (poll) updateStageNumbers(poll);
+        return;
+      }
+      const previousKey = stageKey;
+      stageKey = key;
+
+      if (stageIndex < 0) {
+        stageMain.innerHTML = `
+          <p class="nv-stage-eyebrow">${MONOS.group} ${MONOS.emoji} · ${MONOS.dateLabel}</p>
+          <h1 class="pm-stage-title">Mono <em>del año 2026</em></h1>
+          <p class="nv-stage-lead">Saca tu celular, escanea el código y elige al mono. Sin trampa: un voto por cabeza.</p>`;
+        return;
+      }
+
+      if (!poll) {
+        stageMain.innerHTML = `
+          <p class="nv-stage-eyebrow">${MONOS.group} ${MONOS.emoji} · ${MONOS.dateLabel}</p>
+          <h1 class="nv-stage-question">Los ganadores</h1>
+          <ul class="pm-recap">${polls.map((item) => {
+            const category = categoryOf(item.question);
+            const first = tiersOf(item)[0];
+            const shown = fullyRevealed(item) && first;
+            return `<li class="${shown ? '' : 'is-pending'}">${iconOf(category)}<span>${escapeHtml(category.title)}</span><strong>${shown ? first.people.map((person) => escapeHtml(person.label)).join(' y ') : 'Por revelar'}</strong></li>`;
+          }).join('')}</ul>`;
+        return;
+      }
+
+      const position = polls.length > 1 ? `Premio ${stageIndex + 1} de ${polls.length}` : MONOS.group;
+      if (poll.status === 'draft') {
+        stageMain.innerHTML = `
+          <p class="nv-stage-eyebrow">${position} · Próximamente</p>
+          ${categoryBlock(poll)}
+          <p class="nv-stage-lead">La votación abre en un momento.</p>`;
+        return;
+      }
+
+      if (poll.status === 'open') {
+        stageMain.innerHTML = `
+          <p class="nv-stage-eyebrow"><span class="nv-live-dot"></span>${position} · Votación abierta</p>
+          ${categoryBlock(poll)}
+          <p class="nv-stage-lead">Elige al mono en tu celular.</p>
+          <p class="nv-stage-counter"><strong data-live-total>${pollTotal(poll)}</strong> <span data-live-unit></span></p>`;
+        updateStageNumbers(poll);
+        return;
+      }
+
+      // Closed.
+      const total = pollTotal(poll);
+      if (step === 0) {
+        stageMain.innerHTML = `
+          <p class="nv-stage-eyebrow">${position} · Votación cerrada</p>
+          ${categoryBlock(poll)}
+          <p class="nv-stage-counter"><strong>${total}</strong> ${total === 1 ? 'voto' : 'votos'}</p>
+          ${tiers.length ? '<p class="pm-reveal-cta"><kbd>R</kbd> Revelar el podio</p>' : '<p class="nv-stage-lead">Nadie votó. Este año no hubo mono.</p>'}`;
+        return;
+      }
+
+      // Revealing: 1st on top, 3rd at the bottom; places appear from the
+      // last one up. Only the newest place animates.
+      const sameCategory = previousKey.startsWith(`${poll.id}:closed:`);
+      const previousStep = sameCategory ? Number(previousKey.split(':')[2]) : 0;
+      stageMain.innerHTML = `
+        <p class="nv-stage-eyebrow">${position} · ${votos(total)}</p>
+        ${categoryBlock(poll, true)}
+        <div class="pm-podium">
+          ${tiers.map((tier, index) => {
+            const order = tiers.length - index; // reveal order: last place first
+            const shown = step >= order;
+            const fresh = shown && order > previousStep;
+            const names = tier.people.length > 4
+              ? `${tier.people.slice(0, 3).map((person) => escapeHtml(person.label)).join('<br>')}<br><small>y ${tier.people.length - 3} más</small>`
+              : tier.people.map((person) => escapeHtml(person.label)).join('<br>');
+            return `
+              <div class="pm-place${tier.place === 1 ? ' is-first' : ''}${shown ? (fresh ? ' is-shown' : '') : ' is-hidden'}" ${tier.place === 1 ? 'data-first' : ''}>
+                <span class="pm-place-num">${tier.place}º</span>
+                <span class="pm-place-names">${tier.people.length > 1 ? '<small>Empate</small>' : ''}${names}</span>
+                <span class="pm-place-votes">${votos(tier.count)}</span>
+              </div>`;
+          }).join('')}
+        </div>`;
+      const first = stageMain.querySelector<HTMLElement>('[data-first].is-shown');
+      if (first) window.setTimeout(() => bananaBurst(first, 40, stage), prefersReducedMotion() ? 0 : 350);
+    }
+
+    function updateStageNumbers(poll: Poll) {
+      const totalElement = stageMain.querySelector<HTMLElement>('[data-live-total]');
+      const unitElement = stageMain.querySelector<HTMLElement>('[data-live-unit]');
+      if (!totalElement) return;
+      const total = pollTotal(poll);
+      if (totalElement.textContent !== String(total)) {
+        totalElement.textContent = String(total);
+        if (!prefersReducedMotion()) {
+          totalElement.classList.remove('is-bump');
+          void totalElement.offsetWidth;
+          totalElement.classList.add('is-bump');
+        }
+      }
+      if (unitElement) unitElement.textContent = total === 1 ? 'voto' : 'votos';
+    }
+
+    function moveStage(delta: number) {
+      stageIndex = Math.max(-1, Math.min(orderedPolls().length, stageIndex + delta));
+      renderStage();
+    }
+
+    const currentPoll = () => (stageIndex >= 0 ? orderedPolls()[stageIndex] ?? null : null);
+
+    async function setPollStatus(pollId: string, status: PollStatus) {
+      await requestJson(`/api/polls/admin/polls/${pollId}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await refresh();
+    }
+
+    async function stageStatus(status: PollStatus) {
+      const poll = currentPoll();
+      if (!poll || poll.status === status) return;
+      try {
+        await setPollStatus(poll.id, status);
+      } catch (error) {
+        window.alert(errorEs(error, 'No se pudo actualizar la votación.'));
+      }
+    }
+
+    /** Delete a category's votes, back to draft, and forget its reveal. */
+    async function resetPoll(pollId: string) {
+      await requestJson(`/api/polls/admin/polls/${pollId}/reset`, { method: 'POST', body: '{}' });
+      reveal.set(pollId, 0);
+      peeking.delete(pollId);
+    }
+
+    /** One more place on the podium (3rd, then 2nd, then 1st). */
+    function revealNext(): boolean {
+      const poll = currentPoll();
+      if (!poll || poll.status !== 'closed') return false;
+      const step = reveal.get(poll.id);
+      if (step >= tiersOf(poll).length) return false;
+      reveal.set(poll.id, step + 1);
+      renderStage();
+      return true;
+    }
+
+    function hideReveal() {
+      const poll = currentPoll();
+      if (!poll) return;
+      reveal.set(poll.id, 0);
+      renderStage();
+    }
+
+    function toggleFullscreen() {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      else void stage.requestFullscreen?.().catch(() => undefined);
+    }
+
+    function wakeControls() {
+      stage.classList.add('is-awake');
+      window.clearTimeout(controlsTimer);
+      controlsTimer = window.setTimeout(() => stage.classList.remove('is-awake'), 2600);
+    }
+
+    // ---------------------------------------------------------------
+    // Events
+    // ---------------------------------------------------------------
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      setMessage('loginMessage', '');
+      setBusy(loginForm, true);
+      const formData = new FormData(loginForm);
+      try {
+        const login = await requestJson<{ username?: string }>('/api/polls/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: formData.get('username'), password: formData.get('password') }),
+        });
+        setUser(login.username);
+        loginForm.querySelector<HTMLInputElement>('input[name="password"]')!.value = '';
+        await showDashboard();
+      } catch (error) {
+        setMessage('loginMessage', errorEs(error, 'No se pudo entrar. Intenta de nuevo.'), true);
+      } finally {
+        setBusy(loginForm, false);
+      }
+    });
+
+    byId<HTMLButtonElement>('logoutButton').addEventListener('click', async () => {
+      try {
+        await requestJson('/api/polls/auth/logout', { method: 'POST', body: '{}' });
+      } finally {
+        window.clearTimeout(refreshTimer);
+        showLogin();
+      }
+    });
+
+    byId<HTMLButtonElement>('stageButton').addEventListener('click', () => openStage());
+
+    roomPanels.addEventListener('click', async (event) => {
+      const target = (event.target as HTMLElement).closest<HTMLElement>('button, [data-action]');
+      if (!target || !room) return;
+      if (target.dataset.action === 'stage') { openStage(); return; }
+      if (target.dataset.action === 'copy') {
+        const text = shareText(monosVoterUrl(location.origin, room.code));
+        try {
+          await navigator.clipboard.writeText(text);
+          target.textContent = '¡Copiado!';
+        } catch {
+          window.prompt('Copia este mensaje:', text);
+        }
+        window.setTimeout(() => { target.textContent = 'Copiar mensaje para WhatsApp'; }, 2200);
+        return;
+      }
+      if (target.dataset.project !== undefined) { openStage(Number(target.dataset.project)); return; }
+      if (target.dataset.peek) {
+        if (peeking.has(target.dataset.peek)) peeking.delete(target.dataset.peek);
+        else peeking.add(target.dataset.peek);
+        renderDashboard();
+        return;
+      }
+      if (target.dataset.reset) {
+        const poll = orderedPolls().find((candidate) => candidate.id === target.dataset.reset);
+        if (!poll) return;
+        const total = pollTotal(poll);
+        if (!window.confirm(`¿Reiniciar «${categoryOf(poll.question).title}»? Se borran sus ${votos(total)} y vuelve a borrador; quien ya votó podrá votar de nuevo al reabrirla. No se puede deshacer.`)) return;
+        (target as HTMLButtonElement).disabled = true;
+        try {
+          await resetPoll(poll.id);
+        } catch (error) {
+          window.alert(errorEs(error, 'No se pudo reiniciar la votación.'));
+        }
+        await refresh();
+        return;
+      }
+      if (target.hasAttribute('data-reset-all')) {
+        const polls = orderedPolls();
+        const total = polls.reduce((sum, poll) => sum + pollTotal(poll), 0);
+        if (!window.confirm(`¿Reiniciar ${polls.length === 1 ? 'la votación' : `los ${polls.length} premios`}? Se borran los ${votos(total)} y todo vuelve a borrador. No se puede deshacer.`)) return;
+        (target as HTMLButtonElement).disabled = true;
+        try {
+          for (const poll of polls) await resetPoll(poll.id);
+        } catch (error) {
+          window.alert(errorEs(error, 'No se pudo reiniciar todo.'));
+        }
+        (target as HTMLButtonElement).disabled = false;
+        await refresh();
+        return;
+      }
+      if (target.dataset.unreveal) {
+        reveal.set(target.dataset.unreveal, 0);
+        renderDashboard();
+        return;
+      }
+      const button = target as HTMLButtonElement;
+      if (button.dataset.groupStatus) {
+        const label = button.dataset.groupStatus === 'open' ? 'abrir' : 'cerrar';
+        if (!window.confirm(`¿Seguro que quieres ${label} la votación?`)) return;
+        button.disabled = true;
+        try {
+          await requestJson(`/api/polls/admin/groups/${room.id}`, { method: 'PATCH', body: JSON.stringify({ status: button.dataset.groupStatus }) });
+          await refresh();
+        } catch (error) {
+          window.alert(errorEs(error, 'No se pudo actualizar la votación.'));
+        } finally {
+          button.disabled = false;
+        }
+        return;
+      }
+      if (button.dataset.poll && button.dataset.status) {
+        button.disabled = true;
+        try {
+          await setPollStatus(button.dataset.poll, button.dataset.status as PollStatus);
+        } catch (error) {
+          window.alert(errorEs(error, 'No se pudo actualizar la votación.'));
+          button.disabled = false;
+        }
+      }
+    });
+
+    stage.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-stage]');
+      if (!button) return;
+      const action = button.dataset.stage;
+      if (action === 'prev') moveStage(-1);
+      if (action === 'next') moveStage(1);
+      if (action === 'open') void stageStatus('open');
+      if (action === 'close') void stageStatus('closed');
+      if (action === 'reveal') revealNext();
+      if (action === 'hide') hideReveal();
+      if (action === 'fullscreen') toggleFullscreen();
+      if (action === 'exit') closeStage();
+    });
+    stage.addEventListener('pointermove', wakeControls);
+
+    document.addEventListener('keydown', (event) => {
+      if (stage.hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement)?.closest('button') && (event.key === ' ' || event.key === 'Enter')) return;
+      const key = event.key.toLowerCase();
+      if (key === 'arrowright' || key === 'pagedown') { event.preventDefault(); moveStage(1); }
+      else if (key === 'arrowleft' || key === 'pageup') { event.preventDefault(); moveStage(-1); }
+      // Space / Enter / R: reveal the next place, or move on when done.
+      else if (key === ' ' || key === 'enter' || key === 'r') { event.preventDefault(); if (!revealNext() && key !== 'r') moveStage(1); }
+      else if (key === 'h') hideReveal();
+      else if (key === 'a' || key === 'o') void stageStatus('open');
+      else if (key === 'c') void stageStatus('closed');
+      else if (key === 'f') toggleFullscreen();
+      else if (key === 'escape' && !document.fullscreenElement) closeStage();
+      else return;
+      wakeControls();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !dashView.hidden) void refresh();
+    });
+
+    byId<HTMLButtonElement>('createRoom').addEventListener('click', async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      setMessage('createMessage', 'Creando la sala...');
+      try {
+        await requestJson('/api/polls/admin/groups', { method: 'POST', body: JSON.stringify({ title: MONOS.roomTitle }) });
+        setMessage('createMessage', '');
+        await refresh();
+      } catch (error) {
+        setMessage('createMessage', errorEs(error, 'No se pudo crear la sala.'), true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    async function initialize() {
+      try {
+        const session = await requestJson<{ authenticated: boolean; username?: string }>('/api/polls/auth/session');
+        setUser(session.username);
+        if (session.authenticated) await showDashboard();
+        else showLogin();
+      } catch {
+        showLogin();
+        setMessage('loginMessage', 'La votación no está configurada todavía.', true);
+      }
+    }
+
+    void initialize();
+  </script>
+</Base>

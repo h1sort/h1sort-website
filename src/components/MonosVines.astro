@@ -1,0 +1,20 @@
+---
+// Hanging vines across the top of the /monos/ room, with one orangutan
+// swinging from them. Pure CSS (.mn-vines in monos.css); the swing stops
+// under prefers-reduced-motion.
+export interface Props {
+  /** Show the swinging orangutan. */
+  monkey?: boolean;
+}
+const { monkey = true } = Astro.props;
+// Vine lengths in rem, left to right; the monkey hangs from the 4th.
+const vines = [3.2, 5.4, 2.4, 7, 3.8, 2.2, 5.8, 3, 4.6, 2.6, 6.2, 3.4];
+---
+
+<div class="mn-vines" aria-hidden="true">
+  {vines.map((length, index) => (
+    <span class="mn-vine" style={`--len:${length}rem; --i:${index}`}>
+      {monkey && index === 3 && <span class="mn-swinger">🦧</span>}
+    </span>
+  ))}
+</div>

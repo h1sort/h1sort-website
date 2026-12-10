@@ -1,0 +1,624 @@
+---
+import Base from '../../layouts/Base.astro';
+import MonosJungle from '../../components/MonosJungle.astro';
+import MonosVines from '../../components/MonosVines.astro';
+import MonosBrand from '../../components/MonosBrand.astro';
+import { MONOS } from '../../lib/monos';
+import '../../styles/navidad.css';
+import '../../styles/navidad-vote.css';
+import '../../styles/monos.css';
+
+const footerNotes = ['Votación anónima', 'Un voto por mono', 'Los resultados salen cuando se cierra la votación'];
+
+// Welcome title, split per letter for the drop-in animation.
+const titleLines = [
+  { text: 'Mono', tone: '' },
+  { text: 'del año', tone: 'is-banana is-small' },
+  { text: '2026', tone: '' },
+];
+let letterIndex = 0;
+const welcomeLines = titleLines.map((line) => ({
+  tone: line.tone,
+  // A no-break space: a plain one collapses between inline-block letters.
+  letters: [...line.text].map((char) => ({ char: char === ' ' ? '\u00a0' : char, i: letterIndex++ })),
+}));
+---
+
+<Base
+  title={`${MONOS.name} · ${MONOS.group} ${MONOS.emoji}`}
+  description="¿Quién fue el Mono del año 2026? Vota por uno de los Monos."
+  path="/monos"
+  assistant={false}
+  lang="es"
+  noindex
+>
+  <main class="navidad monos nv-vote mn-vote">
+    <MonosJungle />
+    <MonosVines />
+
+    <div class="nv-shell">
+      <header class="nv-head">
+        <MonosBrand showEvent={false} />
+      </header>
+
+      <!-- Welcome: press start -->
+      <section class="nv-welcome" id="welcomeView" aria-labelledby="welcomeTitle">
+        <p class="mn-hero-emoji" aria-hidden="true"><span>{MONOS.emoji}</span></p>
+        <p class="nv-eyebrow nv-welcome-eyebrow">{MONOS.group} {MONOS.emoji} · {MONOS.dateLabel}</p>
+        <h1 class="nv-welcome-title mn-welcome-title" id="welcomeTitle" aria-label={MONOS.name}>
+          {welcomeLines.map((line) => (
+            <span class={`nv-welcome-line ${line.tone}`} aria-hidden="true">
+              {line.letters.map((letter) => <span class="nv-letter" style={`--i:${letter.i}`}>{letter.char}</span>)}
+            </span>
+          ))}
+        </h1>
+        <p class="nv-prompt" aria-hidden="true">
+          <span class="nv-prompt-sigil">&gt;</span>
+          <span id="promptText" data-text="elige_al_mono()"></span><span class="nv-caret"></span>
+        </p>
+        <button class="nv-start mn-start" id="startButton" type="button">
+          <span aria-hidden="true">🍌</span>
+          Comenzar
+        </button>
+        <p class="nv-press">Toca para votar</p>
+      </section>
+
+      <section class="nv-hero" id="heroView" hidden>
+        <p class="nv-eyebrow">{MONOS.group} {MONOS.emoji} · {MONOS.dateLabel}</p>
+        <p class="nv-title" role="heading" aria-level="1">Mono <em>del año</em> 2026</p>
+      </section>
+
+      <!-- Loading -->
+      <section class="nv-card nv-panel" id="bootView" aria-live="polite" hidden>
+        <div class="nv-waiting"><span></span><span></span><span></span></div>
+        <p class="nv-lead">Pelando plátanos...</p>
+      </section>
+
+      <!-- No code in the link: type it -->
+      <section class="nv-card nv-panel" id="codeView" hidden>
+        <span class="nv-chip">Entrar</span>
+        <h2 class="nv-question">Abre el link del grupo</h2>
+        <p class="nv-lead">Está en el chat de los Monos. O escribe el código de la votación.</p>
+        <form class="nv-code-form" id="codeForm" novalidate>
+          <label class="nv-field">
+            <span>Código</span>
+            <input class="nv-input nv-code-input" name="code" type="text" inputmode="text" autocomplete="off"
+              autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHIJ" maxlength="14" required />
+          </label>
+          <button class="nv-btn nv-btn-block" type="submit">Entrar a votar</button>
+          <p class="nv-note" id="codeMessage" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <!-- The room -->
+      <section class="nv-card nv-panel" id="roomView" hidden>
+        <div class="nv-progress" id="roomProgress" hidden></div>
+        <div class="nv-toast" id="roomToast" role="status" aria-live="polite" hidden></div>
+        <div class="nv-room-head">
+          <span class="nv-chip" id="roomChip"></span>
+        </div>
+        <div class="mn-category" id="roomCategory">
+          <span class="mn-category-emoji" id="roomEmoji" aria-hidden="true"></span>
+          <h2 class="nv-question" id="roomQuestion"></h2>
+        </div>
+        <p class="nv-lead" id="roomLead"></p>
+        <form class="nv-vote-form" id="voteForm" novalidate autocomplete="off"></form>
+        <div class="mn-results" id="roomResults" hidden></div>
+        <p class="nv-note" id="roomMessage" role="status" aria-live="polite"></p>
+      </section>
+
+      <footer class="nv-foot">
+        <p>{footerNotes.join(' · ')}</p>
+        <a href="/">h1sort.com</a>
+      </footer>
+    </div>
+
+    <noscript>
+      <p class="nv-noscript">Activa JavaScript para votar.</p>
+    </noscript>
+  </main>
+
+  <script>
+    import {
+      ApiError,
+      type Poll,
+      type PollGroup,
+      type PollOption,
+      errorEs,
+      escapeHtml,
+      normalizeGroupCode,
+      prefersReducedMotion,
+      requestJson,
+    } from '../../lib/navidad';
+    import {
+      type PodiumTier,
+      bananaBurst,
+      categoryOf,
+      fold,
+      initials,
+      podium,
+      pollTotal,
+      toneOf,
+      votos,
+    } from '../../lib/monos';
+
+    const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const bootView = byId<HTMLElement>('bootView');
+    const codeView = byId<HTMLElement>('codeView');
+    const roomView = byId<HTMLElement>('roomView');
+    const codeForm = byId<HTMLFormElement>('codeForm');
+    const voteForm = byId<HTMLFormElement>('voteForm');
+    const welcomeView = byId<HTMLElement>('welcomeView');
+    const heroView = byId<HTMLElement>('heroView');
+    const startButton = byId<HTMLButtonElement>('startButton');
+    const roomChip = byId<HTMLElement>('roomChip');
+    const roomEmoji = byId<HTMLElement>('roomEmoji');
+    const roomQuestion = byId<HTMLElement>('roomQuestion');
+    const roomLead = byId<HTMLElement>('roomLead');
+    const roomProgress = byId<HTMLElement>('roomProgress');
+    const roomToast = byId<HTMLElement>('roomToast');
+    const roomResults = byId<HTMLElement>('roomResults');
+
+    const HEARTBEAT_MS = 6000;
+    const HEARTBEAT_JITTER_MS = 3000;
+    const HEARTBEAT_BACKOFF_MS = 15000;
+    /** Above this many members the grid gets a filter box. */
+    const FILTER_FROM = 12;
+    const REVEAL_KEY = 'monos-2026-reveal';
+    const CODE_KEY = 'monos-2026-room';
+
+    let groupCode = '';
+    let group: PollGroup | null = null;
+    let activePoll: Poll | null = null;
+    let stateSignature = '';
+    let heartbeatTimer = 0;
+    let heartbeatBusy = false;
+    let toastTimer = 0;
+    let started = false;
+    let prefetch: Promise<void> | null = null;
+    let pickedId = '';
+
+    // Podium places this phone has revealed per question (0 = none).
+    const reveal = {
+      all(): Record<string, number> {
+        try { return JSON.parse(localStorage.getItem(REVEAL_KEY) ?? '{}') as Record<string, number>; } catch { return {}; }
+      },
+      get(pollId: string) { return Number(this.all()[pollId] ?? 0); },
+      set(pollId: string, step: number) {
+        try { localStorage.setItem(REVEAL_KEY, JSON.stringify({ ...this.all(), [pollId]: step })); } catch { /* private mode */ }
+      },
+    };
+
+    const show = (view: HTMLElement) => {
+      for (const element of [bootView, codeView, roomView]) element.hidden = element !== view;
+    };
+
+    const setMessage = (id: string, message: string, error = false) => {
+      const element = byId<HTMLElement>(id);
+      element.textContent = message;
+      element.classList.toggle('is-error', error);
+    };
+
+    const signatureOf = (polls: { id: string; status: string; updatedAt?: string }[]) =>
+      polls.map((poll) => `${poll.id}:${poll.status}:${poll.updatedAt ?? ''}`).join(',');
+
+    const chip = (text: string, tone: 'open' | 'closed' | 'draft' | '' = '') => {
+      roomChip.textContent = text;
+      roomChip.className = `nv-chip${tone ? ` nv-chip-${tone}` : ''}`;
+    };
+
+    function toast(message: string) {
+      window.clearTimeout(toastTimer);
+      roomToast.textContent = message;
+      roomToast.hidden = false;
+      toastTimer = window.setTimeout(() => { roomToast.hidden = true; }, 3200);
+    }
+
+    function renderProgress(polls: Poll[]) {
+      if (polls.length < 2) {
+        roomProgress.hidden = true;
+        return;
+      }
+      roomProgress.hidden = false;
+      roomProgress.innerHTML = polls.map((poll) => {
+        const state = poll === activePoll ? 'is-current' : poll.voted ? 'is-done' : poll.status === 'closed' ? 'is-closed' : '';
+        return `<span class="${state}"></span>`;
+      }).join('');
+    }
+
+    function setCategory(question: string | null, emoji = '🦧') {
+      if (!question) {
+        roomEmoji.textContent = emoji;
+        return;
+      }
+      const category = categoryOf(question);
+      roomEmoji.textContent = category.emoji;
+      roomQuestion.textContent = category.title;
+      roomLead.textContent = category.description;
+    }
+
+    const avatar = (option: PollOption) =>
+      `<span class="mn-avatar ${toneOf(option)}" aria-hidden="true">${escapeHtml(initials(option.label))}</span>`;
+
+    // ---------------------------------------------------------------
+    // Ballot: every member is a tile, tap one, then Votar
+    // ---------------------------------------------------------------
+    function renderQuestion(poll: Poll, polls: Poll[]) {
+      const changed = activePoll?.id !== poll.id;
+      activePoll = poll;
+      roomResults.hidden = true;
+      roomResults.innerHTML = '';
+      const position = polls.indexOf(poll) + 1;
+      chip(polls.length > 1 ? `Premio ${position} de ${polls.length}` : 'Votación abierta', 'open');
+      setCategory(poll.question);
+      setMessage('roomMessage', '');
+      voteForm.hidden = false;
+      voteForm.removeAttribute('aria-busy');
+      renderProgress(polls);
+      if (changed || !poll.options.some((option) => option.id === pickedId)) pickedId = '';
+      const filter = changed ? '' : voteForm.querySelector<HTMLInputElement>('[data-filter]')?.value ?? '';
+      const withFilter = poll.options.length > FILTER_FROM;
+
+      voteForm.innerHTML = `
+        ${withFilter ? `
+          <label class="nv-field mn-filter">
+            <span>Busca al mono</span>
+            <input class="nv-input" data-filter type="search" enterkeyhint="search" maxlength="60" spellcheck="false"
+              placeholder="Nombre o apodo" value="${escapeHtml(filter)}" />
+          </label>` : ''}
+        <div class="mn-members" role="radiogroup" aria-label="Elige al mono">
+          ${poll.options.map((option) => `
+            <button class="mn-member${option.id === pickedId ? ' is-picked' : ''}" type="button" role="radio"
+              aria-checked="${option.id === pickedId}" data-member="${option.id}" data-name="${escapeHtml(fold(option.label))}">
+              ${avatar(option)}
+              <span class="mn-member-name">${escapeHtml(option.label)}</span>
+              <span class="mn-member-pick" aria-hidden="true">🍌</span>
+            </button>`).join('')}
+        </div>
+        <p class="mn-empty" data-empty hidden>Ningún mono se llama así.</p>
+        <div class="nv-ballot-bar">
+          <button class="nv-btn nv-btn-block nv-submit" type="submit" disabled>Elige a un mono</button>
+        </div>
+        <p class="nv-voter-as">Tu voto es anónimo: nadie sabe por quién votaste.</p>`;
+      applyFilter(filter);
+      updateSubmit();
+    }
+
+    function applyFilter(raw: string) {
+      const terms = fold(raw).split(' ').filter(Boolean);
+      let visible = 0;
+      voteForm.querySelectorAll<HTMLElement>('[data-member]').forEach((tile) => {
+        const words = (tile.dataset.name ?? '').split(' ');
+        const match = terms.every((term) => words.some((word) => word.startsWith(term)));
+        tile.hidden = !match && tile.dataset.member !== pickedId;
+        if (!tile.hidden) visible += 1;
+      });
+      const empty = voteForm.querySelector<HTMLElement>('[data-empty]');
+      if (empty) empty.hidden = visible > 0;
+    }
+
+    function updateSubmit() {
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit');
+      if (!submit || !activePoll) return;
+      const option = activePoll.options.find((candidate) => candidate.id === pickedId);
+      submit.disabled = !option;
+      submit.textContent = option ? `Votar por ${option.label}` : 'Elige a un mono';
+      voteForm.querySelectorAll<HTMLElement>('[data-member]').forEach((tile) => {
+        const picked = tile.dataset.member === pickedId;
+        tile.classList.toggle('is-picked', picked);
+        tile.setAttribute('aria-checked', String(picked));
+      });
+    }
+
+    voteForm.addEventListener('input', (event) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.hasAttribute('data-filter')) applyFilter(target.value);
+    });
+
+    voteForm.addEventListener('click', (event) => {
+      const tile = (event.target as Element).closest<HTMLElement>('[data-member]');
+      if (!tile || voteForm.getAttribute('aria-busy') === 'true') return;
+      pickedId = pickedId === tile.dataset.member ? '' : tile.dataset.member!;
+      updateSubmit();
+    });
+
+    voteForm.addEventListener('keydown', (event) => {
+      const target = event.target as HTMLElement;
+      if (event.key === 'Enter' && target.matches('[data-filter]')) event.preventDefault();
+    });
+
+    // ---------------------------------------------------------------
+    // Results: each phone reveals 3rd, 2nd, then the Mono del año
+    // ---------------------------------------------------------------
+    const tiersOf = (poll: Poll): PodiumTier[] => podium(poll, 3);
+    const placeName = ['', 'Mono del año', 'Segundo lugar', 'Tercer lugar'];
+    const medal = ['', '🦧', '🥈', '🥉'];
+
+    function revealLabel(poll: Poll, step: number) {
+      const tiers = tiersOf(poll);
+      const next = tiers[tiers.length - 1 - step];
+      if (!next) return '';
+      return next.place === 1 ? `¡Revelar al ${categoryOf(poll.question).title}!` : `Revelar el ${next.place}º lugar`;
+    }
+
+    function resultsBlock(poll: Poll, fresh: number) {
+      const category = categoryOf(poll.question);
+      const tiers = tiersOf(poll);
+      const total = pollTotal(poll);
+      const step = Math.min(reveal.get(poll.id), tiers.length);
+      const done = step >= tiers.length;
+      if (!tiers.length) {
+        return `<article class="mn-result" data-result="${poll.id}">
+          <h3 class="mn-result-title">${category.emoji} ${escapeHtml(category.title)}</h3>
+          <p class="nv-lead">Nadie votó. Este año no hubo mono.</p></article>`;
+      }
+      const places = tiers.map((tier, index) => {
+        const order = tiers.length - index; // reveal order: last place first
+        const shown = step >= order;
+        const names = tier.people.map((person) => `
+          <span class="mn-place-person">${avatar(person)}<strong>${escapeHtml(person.label)}</strong></span>`).join('');
+        return `
+          <li class="mn-place mn-place-${tier.place}${shown ? (order === fresh ? ' is-shown' : '') : ' is-hidden'}" ${tier.place === 1 ? 'data-first' : ''}>
+            <span class="mn-place-medal" aria-hidden="true">${medal[tier.place]}</span>
+            <span class="mn-place-label">${placeName[tier.place]}${tier.people.length > 1 ? ' · empate' : ''}</span>
+            ${shown ? `<span class="mn-place-people">${names}</span><span class="mn-place-votes">${votos(tier.count)}</span>`
+              : '<span class="mn-place-people mn-place-secret">?</span>'}
+          </li>`;
+      }).join('');
+      const ranking = done ? `
+        <details class="mn-all">
+          <summary>Todos los votos</summary>
+          <ol>${[...poll.options].sort((left, right) => (right.count ?? 0) - (left.count ?? 0) || left.label.localeCompare(right.label, 'es'))
+            .map((option) => {
+              const count = option.count ?? 0;
+              const width = total ? Math.round((count / total) * 100) : 0;
+              return `<li><span>${escapeHtml(option.label)}</span><span class="mn-all-bar"><span style="width:${width}%"></span></span><span>${count}</span></li>`;
+            }).join('')}</ol>
+        </details>` : '';
+      return `
+        <article class="mn-result" data-result="${poll.id}">
+          <h3 class="mn-result-title">${category.emoji} ${escapeHtml(category.title)} <small>${votos(total)}</small></h3>
+          <ol class="mn-podium">${places}</ol>
+          ${done ? '' : `<button class="nv-btn nv-btn-block mn-reveal" type="button" data-reveal="${poll.id}">${revealLabel(poll, step)}</button>`}
+          ${ranking}
+        </article>`;
+    }
+
+    function renderResults(closed: Poll[], fresh: { pollId: string; order: number } | null = null) {
+      roomResults.hidden = !closed.length;
+      roomResults.innerHTML = closed.map((poll) => resultsBlock(poll, fresh?.pollId === poll.id ? fresh.order : 0)).join('');
+      const first = fresh ? roomResults.querySelector<HTMLElement>(`[data-result="${fresh.pollId}"] [data-first].is-shown`) : null;
+      if (first) window.setTimeout(() => bananaBurst(first, 26), prefersReducedMotion() ? 0 : 300);
+    }
+
+    roomResults.addEventListener('click', (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('[data-reveal]');
+      if (!button || !group) return;
+      const poll = group.polls.find((candidate) => candidate.id === button.dataset.reveal);
+      if (!poll) return;
+      const step = Math.min(reveal.get(poll.id) + 1, tiersOf(poll).length);
+      reveal.set(poll.id, step);
+      renderResults(group.polls.filter((candidate) => candidate.status === 'closed'), { pollId: poll.id, order: step });
+    });
+
+    // ---------------------------------------------------------------
+    // Room
+    // ---------------------------------------------------------------
+    function renderIdle(polls: Poll[], justVoted: boolean) {
+      activePoll = null;
+      pickedId = '';
+      voteForm.innerHTML = '';
+      voteForm.hidden = true;
+      setMessage('roomMessage', '');
+      renderProgress(polls);
+      setCategory(null);
+      const closed = polls.filter((poll) => poll.status === 'closed');
+      const allClosed = polls.length > 0 && closed.length === polls.length;
+      const waiting = '<span class="nv-waiting nv-waiting-inline"><span></span><span></span><span></span></span>';
+
+      if (!polls.length) {
+        chip('En espera', 'draft');
+        roomEmoji.textContent = '🙈';
+        roomQuestion.textContent = 'Todavía no abre la votación';
+        roomLead.innerHTML = `Deja esta página abierta: el premio aparecerá aquí solo.${waiting}`;
+      } else if (allClosed) {
+        chip('Resultados', 'closed');
+        roomEmoji.textContent = '🏆';
+        roomQuestion.textContent = justVoted ? '¡Gracias por votar!' : 'Se cerró la votación';
+        roomLead.textContent = 'Revela los lugares uno por uno. ¿Quién se lleva el plátano de oro?';
+      } else {
+        chip(justVoted ? 'Voto registrado' : 'Al día', 'open');
+        roomEmoji.textContent = '🍌';
+        roomQuestion.textContent = justVoted ? '¡Gracias! Tu voto ya está en la canasta' : 'Ya votaste';
+        roomLead.innerHTML = `No cierres esta página: los resultados aparecen aquí cuando se cierre la votación.${waiting}`;
+      }
+      renderResults(closed);
+    }
+
+    function render(justVoted = false) {
+      if (!group) return;
+      const polls = group.polls;
+      const next = polls.find((poll) => poll.status === 'open' && !poll.voted);
+      if (next) {
+        renderQuestion(next, polls);
+        if (justVoted) toast('Voto registrado. Sigue el siguiente premio.');
+      } else {
+        renderIdle(polls, justVoted);
+      }
+      show(roomView);
+    }
+
+    async function loadGroup(justVoted = false, display = true) {
+      const data = await requestJson<{ group: PollGroup }>(`/api/polls/public/groups/${encodeURIComponent(groupCode)}`);
+      group = data.group;
+      try { localStorage.setItem(CODE_KEY, groupCode); } catch { /* private mode */ }
+      if (display) render(justVoted);
+    }
+
+    function scheduleHeartbeat(delay = HEARTBEAT_MS + Math.random() * HEARTBEAT_JITTER_MS) {
+      window.clearTimeout(heartbeatTimer);
+      heartbeatTimer = window.setTimeout(heartbeat, delay);
+    }
+
+    async function heartbeat() {
+      if (!started || !groupCode || document.hidden || heartbeatBusy) return;
+      heartbeatBusy = true;
+      try {
+        const state = await requestJson<{ polls: { id: string; status: string; updatedAt?: string }[] }>(
+          `/api/polls/public/groups/${encodeURIComponent(groupCode)}/state`,
+        );
+        const signature = signatureOf(state.polls);
+        if (signature !== stateSignature) {
+          // Someone mid-pick keeps their screen while their question stays open.
+          const busy = activePoll && state.polls.some((poll) => poll.id === activePoll!.id && poll.status === 'open');
+          await loadGroup(false, !busy);
+          if (busy && activePoll) activePoll = group?.polls.find((poll) => poll.id === activePoll!.id) ?? activePoll;
+          stateSignature = signature;
+        }
+        scheduleHeartbeat();
+      } catch {
+        scheduleHeartbeat(HEARTBEAT_BACKOFF_MS);
+      } finally {
+        heartbeatBusy = false;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && started && groupCode) scheduleHeartbeat(150);
+    });
+
+    async function enterRoom(code: string) {
+      groupCode = code;
+      show(bootView);
+      try {
+        await loadGroup();
+        scheduleHeartbeat();
+      } catch (error) {
+        roomFailed(error);
+      }
+    }
+
+    codeForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = codeForm.querySelector<HTMLInputElement>('input[name="code"]')!;
+      const code = normalizeGroupCode(input.value);
+      if (!code) {
+        setMessage('codeMessage', 'El código tiene 10 letras y números.', true);
+        input.focus();
+        return;
+      }
+      setMessage('codeMessage', '');
+      history.replaceState(null, '', `?g=${code}`);
+      void enterRoom(code);
+    });
+
+    voteForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!activePoll || voteForm.getAttribute('aria-busy') === 'true' || !pickedId) return;
+      const poll = activePoll;
+      const submit = voteForm.querySelector<HTMLButtonElement>('.nv-submit')!;
+      voteForm.setAttribute('aria-busy', 'true');
+      submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      submit.textContent = 'Enviando...';
+      setMessage('roomMessage', '');
+      try {
+        await requestJson(`/api/polls/public/${encodeURIComponent(poll.code)}/votes`, {
+          method: 'POST',
+          body: JSON.stringify({ optionId: pickedId }),
+        });
+        bananaBurst(submit);
+        pickedId = '';
+        await loadGroup(true);
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404 || error.message === 'invalid option')) {
+          pickedId = '';
+          await loadGroup().catch(() => undefined);
+          toast(errorEs(error, 'La votación cambió. Vuelve a elegir.'));
+          return;
+        }
+        voteForm.removeAttribute('aria-busy');
+        submit.removeAttribute('aria-busy');
+        updateSubmit();
+        setMessage('roomMessage', errorEs(error, 'No se pudo registrar. Intenta de nuevo.'), true);
+      }
+    });
+
+    function roomFailed(error: unknown) {
+      groupCode = '';
+      try { localStorage.removeItem(CODE_KEY); } catch { /* private mode */ }
+      show(codeView);
+      setMessage('codeMessage', error instanceof ApiError && error.status === 404
+        ? 'No encontramos esa votación. Revisa el código.'
+        : errorEs(error, 'No pudimos abrir la votación. Intenta de nuevo.'), true);
+    }
+
+    // Welcome screen: the room loads in the background while it plays.
+    function start() {
+      if (started) return;
+      started = true;
+      startButton.disabled = true;
+      const enter = () => {
+        welcomeView.hidden = true;
+        heroView.hidden = false;
+        if (!groupCode) {
+          show(codeView);
+          codeForm.querySelector<HTMLInputElement>('input[name="code"]')?.focus();
+          return;
+        }
+        if (group) {
+          render();
+          scheduleHeartbeat();
+          return;
+        }
+        show(bootView);
+        (prefetch ?? loadGroup(false, false))
+          .then(() => { render(); scheduleHeartbeat(); })
+          .catch(roomFailed);
+      };
+      if (prefersReducedMotion()) {
+        enter();
+        return;
+      }
+      welcomeView.classList.add('is-leaving');
+      window.setTimeout(enter, 420);
+    }
+
+    function typePrompt() {
+      const target = byId<HTMLElement>('promptText');
+      const text = target.dataset.text ?? '';
+      if (prefersReducedMotion()) {
+        target.textContent = text;
+        return;
+      }
+      let index = 0;
+      const step = () => {
+        if (started) return;
+        index += 1;
+        target.textContent = text.slice(0, index);
+        if (index < text.length) window.setTimeout(step, 55 + Math.random() * 45);
+      };
+      window.setTimeout(step, 1500);
+    }
+
+    startButton.addEventListener('click', start);
+    document.addEventListener('keydown', (event) => {
+      if (started || (event.key !== 'Enter' && event.key !== ' ')) return;
+      if ((event.target as HTMLElement)?.closest('button, input, textarea')) return;
+      event.preventDefault();
+      start();
+    });
+
+    // The link from the chat carries ?g=<code>; a returning phone remembers it.
+    const params = new URLSearchParams(location.search);
+    let remembered: string | null = null;
+    try { remembered = localStorage.getItem(CODE_KEY); } catch { /* private mode */ }
+    const initialCode = normalizeGroupCode(params.get('g') ?? params.get('group')) ?? normalizeGroupCode(remembered);
+    if (initialCode) {
+      groupCode = initialCode;
+      prefetch = loadGroup(false, false);
+      prefetch.catch(() => { prefetch = null; });
+    }
+    typePrompt();
+  </script>
+</Base>
