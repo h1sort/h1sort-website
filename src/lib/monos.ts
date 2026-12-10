@@ -12,6 +12,7 @@
 // stage works too when the Monos are together.
 
 import { type Poll, type PollOption, isRanked, pts } from './navidad';
+import { MONOS_ROOM_TITLE } from './poll-limits';
 import { type PodiumTier, podium as podiumByVotes, votos } from './premios';
 
 export { isRanked };
@@ -25,7 +26,7 @@ export const MONOS = {
   path: '/monos/',
   song: { src: '/api/monos/song', title: 'dopamina · Peso Pluma & Tito Double P' },
   /** The host page finds (or creates) the room by this title. */
-  roomTitle: 'Monos 🦧 · Mono del año 2026',
+  roomTitle: MONOS_ROOM_TITLE,
 } as const;
 
 export const monosVoterUrl = (origin: string, code: string) => `${origin}${MONOS.path}?g=${code}`;

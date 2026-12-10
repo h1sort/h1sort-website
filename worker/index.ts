@@ -10,7 +10,7 @@ import { SITE_CONTEXT } from './site-context';
 import { handleTankApi, handleTankLink } from './tank';
 import { handleAudiobookApi, type R2Bucket } from './audiobook';
 import { handleMonosSong } from './monos';
-import { MAX_POLL_OPTIONS, MAX_RANK_SIZE, isAwardsGroup, optionCapFor } from '../src/lib/poll-limits';
+import { MAX_POLL_OPTIONS, MAX_RANK_SIZE, MONOS_ROOM_TITLE, isAwardsGroup, optionCapFor } from '../src/lib/poll-limits';
 
 export interface Env {
   ANTHROPIC_API_KEY: string;
@@ -18,6 +18,8 @@ export interface Env {
   POLLS_ADMIN_USERNAME: string;
   /** Optional secret: more admins as a JSON object {"username": "password"}. */
   POLLS_EXTRA_ADMINS?: string;
+  /** Optional secret, same format: hosts limited to the Monos room. */
+  POLLS_MONOS_ADMINS?: string;
   POLLS_SESSION_SECRET: string;
   ASSETS: { fetch: typeof fetch };
   DB: D1Database;
@@ -328,9 +330,13 @@ async function loginPollsAdmin(request: Request, env: Env, url: URL): Promise<Re
     return json({ error: 'invalid credentials' }, 401);
   }
 
-  await env.DB.prepare(`DELETE FROM poll_auth_attempts WHERE identifier_hash = ?1`)
-    .bind(identifierHash)
-    .run();
+  // A Monos-only login never clears the limiter: its shared password must not
+  // buy more guesses at a full admin's.
+  if (!account.monosOnly) {
+    await env.DB.prepare(`DELETE FROM poll_auth_attempts WHERE identifier_hash = ?1`)
+      .bind(identifierHash)
+      .run();
+  }
   const expiresAt = Math.floor(Date.now() / 1000) + ADMIN_SESSION_SECONDS;
   const token = await createAdminSessionToken(env, account.username, expiresAt);
   return json(
@@ -351,14 +357,14 @@ function logoutPollsAdmin(request: Request, url: URL): Response {
 }
 
 async function getPollsAdminSession(request: Request, env: Env, url: URL): Promise<Response> {
-  const username = await adminSessionUser(request, env, url);
+  const username = (await adminSessionAccount(request, env, url))?.username;
   return json(username ? { authenticated: true, username } : { authenticated: false }, 200);
 }
 
 // Who voted what on one question: each ballot (places in order) or text
 // answer with the name the voter registered. Oldest first.
 async function getAdminPollVotes(request: Request, env: Env, url: URL, pollId: string): Promise<Response> {
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { pollId });
   if (authError) return authError;
   if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
   const poll = await env.DB.prepare(
@@ -403,8 +409,9 @@ async function getAdminPollVotes(request: Request, env: Env, url: URL, pollId: s
 }
 
 async function getAdminGroups(request: Request, env: Env, url: URL): Promise<Response> {
-  const authError = await requireAdmin(request, env, url);
-  if (authError) return authError;
+  if (!adminAuthConfigured(env)) return json({ error: 'polls unavailable' }, 503);
+  const account = await adminSessionAccount(request, env, url);
+  if (!account) return json({ error: 'authentication required' }, 401);
 
   const result = await env.DB.prepare(
     `SELECT g.id AS group_id, g.code AS group_code, g.title AS group_title,
@@ -422,8 +429,9 @@ async function getAdminGroups(request: Request, env: Env, url: URL): Promise<Res
        FROM poll_groups g
        LEFT JOIN polls p ON p.group_id = g.id
        LEFT JOIN poll_options o ON o.poll_id = p.id
+      WHERE ?1 IS NULL OR g.title = ?1
       ORDER BY g.created_at DESC, g.rowid DESC, p.created_at DESC, p.rowid DESC, o.position ASC`,
-  ).all<Record<string, unknown>>();
+  ).bind(account.monosOnly ? MONOS_ROOM_TITLE : null).all<Record<string, unknown>>();
 
   return json({ groups: buildAdminGroups(result.results ?? []) }, 200);
 }
@@ -474,7 +482,7 @@ async function createAdminPoll(
 ): Promise<Response> {
   const originError = requireSameOrigin(request, url);
   if (originError) return originError;
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { groupId });
   if (authError) return authError;
   if (!UUID_RE.test(groupId)) return json({ error: 'group not found' }, 404);
 
@@ -565,7 +573,7 @@ async function updateAdminGroupPolls(
 ): Promise<Response> {
   const originError = requireSameOrigin(request, url);
   if (originError) return originError;
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { groupId });
   if (authError) return authError;
   if (!UUID_RE.test(groupId)) return json({ error: 'group not found' }, 404);
 
@@ -607,7 +615,7 @@ async function updateAdminGroupPolls(
 async function deleteAdminPoll(request: Request, env: Env, url: URL, pollId: string): Promise<Response> {
   const originError = requireSameOrigin(request, url);
   if (originError) return originError;
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { pollId });
   if (authError) return authError;
   if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
 
@@ -629,7 +637,7 @@ async function deleteAdminPoll(request: Request, env: Env, url: URL, pollId: str
 async function resetAdminPoll(request: Request, env: Env, url: URL, pollId: string): Promise<Response> {
   const originError = requireSameOrigin(request, url);
   if (originError) return originError;
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { pollId });
   if (authError) return authError;
   if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
 
@@ -651,7 +659,7 @@ async function resetAdminPoll(request: Request, env: Env, url: URL, pollId: stri
 async function addAdminPollOption(request: Request, env: Env, url: URL, pollId: string): Promise<Response> {
   const originError = requireSameOrigin(request, url);
   if (originError) return originError;
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { pollId });
   if (authError) return authError;
   if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
 
@@ -705,7 +713,7 @@ async function deleteAdminPollOption(
 ): Promise<Response> {
   const originError = requireSameOrigin(request, url);
   if (originError) return originError;
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { pollId });
   if (authError) return authError;
   if (!UUID_RE.test(pollId) || !UUID_RE.test(optionId)) return json({ error: 'poll not found' }, 404);
 
@@ -769,7 +777,7 @@ async function updateAdminPoll(
 ): Promise<Response> {
   const originError = requireSameOrigin(request, url);
   if (originError) return originError;
-  const authError = await requireAdmin(request, env, url);
+  const authError = await requireAdmin(request, env, url, { pollId });
   if (authError) return authError;
   if (!UUID_RE.test(pollId)) return json({ error: 'poll not found' }, 404);
 
@@ -1415,47 +1423,69 @@ function adminAuthConfigured(env: Env): boolean {
     && env.POLLS_ADMIN_PASSWORD.length > 0;
 }
 
-export async function requireAdmin(request: Request, env: Env, url: URL): Promise<Response | null> {
+/** Full admins only, unless the caller names the poll or group it acts on:
+ * then Monos-only admins pass too, if it belongs to the Monos room. */
+export async function requireAdmin(
+  request: Request,
+  env: Env,
+  url: URL,
+  target?: { pollId: string } | { groupId: string },
+): Promise<Response | null> {
   if (!adminAuthConfigured(env)) return json({ error: 'polls unavailable' }, 503);
-  if (!(await hasValidAdminSession(request, env, url))) {
-    return json({ error: 'authentication required' }, 401);
-  }
-  return null;
+  const account = await adminSessionAccount(request, env, url);
+  if (!account) return json({ error: 'authentication required' }, 401);
+  if (!account.monosOnly) return null;
+  if (target && await isMonosTarget(env, target)) return null;
+  return json({ error: 'forbidden' }, 403);
 }
 
-async function hasValidAdminSession(request: Request, env: Env, url: URL): Promise<boolean> {
-  return (await adminSessionUser(request, env, url)) !== null;
+async function isMonosTarget(env: Env, target: { pollId: string } | { groupId: string }): Promise<boolean> {
+  const group = 'pollId' in target
+    ? await env.DB.prepare(
+      `SELECT g.title FROM polls p JOIN poll_groups g ON g.id = p.group_id WHERE p.id = ?1`,
+    ).bind(target.pollId).first<{ title: string }>()
+    : await env.DB.prepare(`SELECT title FROM poll_groups WHERE id = ?1`)
+      .bind(target.groupId).first<{ title: string }>();
+  return group?.title === MONOS_ROOM_TITLE;
 }
 
 // Admin accounts: the primary POLLS_ADMIN_USERNAME / POLLS_ADMIN_PASSWORD pair
 // plus any in the optional POLLS_EXTRA_ADMINS secret, a JSON object of
 // {"username": "password"}. Usernames are matched case-insensitively.
+// POLLS_MONOS_ADMINS (same format) holds hosts who may only run the Monos room.
 interface AdminAccount {
   username: string;
   password: string;
+  monosOnly: boolean;
 }
 
 function adminAccounts(env: Env): AdminAccount[] {
   const accounts: AdminAccount[] = [
-    { username: env.POLLS_ADMIN_USERNAME, password: env.POLLS_ADMIN_PASSWORD },
+    { username: env.POLLS_ADMIN_USERNAME, password: env.POLLS_ADMIN_PASSWORD, monosOnly: false },
   ];
-  if (typeof env.POLLS_EXTRA_ADMINS !== 'string' || !env.POLLS_EXTRA_ADMINS.trim()) return accounts;
+  // Full admins first: a repeated username keeps its first (full) account.
+  addAccounts(accounts, 'POLLS_EXTRA_ADMINS', env.POLLS_EXTRA_ADMINS, false);
+  addAccounts(accounts, 'POLLS_MONOS_ADMINS', env.POLLS_MONOS_ADMINS, true);
+  return accounts;
+}
+
+function addAccounts(accounts: AdminAccount[], name: string, secret: string | undefined, monosOnly: boolean): void {
+  if (typeof secret !== 'string' || !secret.trim()) return;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(env.POLLS_EXTRA_ADMINS);
+    parsed = JSON.parse(secret);
   } catch {
-    console.error('POLLS_EXTRA_ADMINS is not valid JSON; extra admins disabled');
-    return accounts;
+    console.error(`${name} is not valid JSON; its admins are disabled`);
+    return;
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return accounts;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
   const seen = new Set(accounts.map((account) => account.username.toLowerCase()));
   for (const [username, password] of Object.entries(parsed as Record<string, unknown>)) {
     if (typeof password !== 'string' || !password || password.length > 1024) continue;
     if (!username || username.length > 128 || seen.has(username.toLowerCase())) continue;
     seen.add(username.toLowerCase());
-    accounts.push({ username, password });
+    accounts.push({ username, password, monosOnly });
   }
-  return accounts;
 }
 
 async function matchAdminAccount(env: Env, username: string, password: string): Promise<AdminAccount | null> {
@@ -1476,26 +1506,25 @@ async function matchAdminAccount(env: Env, username: string, password: string): 
 // username must still be a configured admin, so dropping someone from
 // POLLS_EXTRA_ADMINS ends their sessions. v1 cookies (primary admin, issued
 // before multi-admin support) stay valid until they expire.
-async function adminSessionUser(request: Request, env: Env, url: URL): Promise<string | null> {
+async function adminSessionAccount(request: Request, env: Env, url: URL): Promise<AdminAccount | null> {
   if (!adminAuthConfigured(env)) return null;
   const token = getCookie(request, adminCookieName(url));
   if (!token) return null;
   const parts = token.split('.');
 
-  let username: string;
+  let account: AdminAccount | undefined;
   let expiresText: string;
   let nonce: string;
   let signatureText: string;
   if (parts.length === 4 && parts[0] === 'v1') {
-    username = env.POLLS_ADMIN_USERNAME;
+    account = adminAccounts(env)[0];
     [, expiresText, nonce, signatureText] = parts;
   } else if (parts.length === 5 && parts[0] === 'v2') {
     const usernameBytes = decodeBase64Url(parts[1]);
     if (!usernameBytes) return null;
     const claimed = new TextDecoder().decode(usernameBytes);
-    const account = adminAccounts(env).find((candidate) => candidate.username === claimed);
+    account = adminAccounts(env).find((candidate) => candidate.username === claimed);
     if (!account) return null;
-    username = account.username;
     [, , expiresText, nonce, signatureText] = parts;
   } else {
     return null;
@@ -1508,8 +1537,8 @@ async function adminSessionUser(request: Request, env: Env, url: URL): Promise<s
   const expiresAt = Number(expiresText);
   const now = Math.floor(Date.now() / 1000);
   if (expiresAt <= now || expiresAt > now + ADMIN_SESSION_SECONDS + 60) return null;
-  const expectedSignature = await hmac(env.POLLS_SESSION_SECRET, adminSessionMessage(username, expiresText, nonce));
-  return timingSafeBytesEqual(suppliedSignature, expectedSignature) ? username : null;
+  const expectedSignature = await hmac(env.POLLS_SESSION_SECRET, adminSessionMessage(account.username, expiresText, nonce));
+  return timingSafeBytesEqual(suppliedSignature, expectedSignature) ? account : null;
 }
 
 async function createAdminSessionToken(env: Env, username: string, expiresAt: number): Promise<string> {
