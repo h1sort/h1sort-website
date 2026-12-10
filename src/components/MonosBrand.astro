@@ -1,0 +1,19 @@
+---
+// Brand lockup for /monos/: the group's name, its emoji and (optionally) the award.
+import { MONOS } from '../lib/monos';
+
+export interface Props {
+  showEvent?: boolean;
+}
+const { showEvent = true } = Astro.props;
+---
+
+<span class="nv-brand mn-brand">
+  <span class="mn-wordmark">{MONOS.group} <span class="mn-wordmark-emoji" aria-hidden="true">{MONOS.emoji}</span></span>
+  {showEvent && (
+    <>
+      <span class="nv-brand-divider" aria-hidden="true"></span>
+      <span class="nv-brand-event">{MONOS.name}</span>
+    </>
+  )}
+</span>

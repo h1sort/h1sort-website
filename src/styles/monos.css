@@ -1,0 +1,323 @@
+/* ================================================================
+   MONOS · Mono del año 2026 (/monos/)
+   The friends' vote. Reuses the Navidad room's layout and components
+   (navidad.css + navidad-vote.css, and premios.css + navidad-admin.css
+   on the host page) and re-skins them through their tokens, scoped to
+   .navidad.monos: jungle greens, banana yellow, cream cards. Only
+   imported by src/pages/monos/*. Fonts are the site's self-hosted ones.
+   The --nv-red* names keep Navidad's API: here they hold the greens.
+   ================================================================ */
+
+.navidad.monos {
+  --nv-red: #1f7a3d;
+  --nv-red-deep: #155a2c;
+  --nv-red-night: #0a2a16;
+  --nv-white: #fffdf6;
+  --nv-snow: #f8f3df;
+  --nv-ink: #18241a;
+  --nv-muted: #5d6a57;
+  --nv-rule: rgba(24, 36, 26, 0.13);
+  --nv-gold: #ffd23f;
+  --nv-gold-deep: #d49a00;
+  --nv-pine: #2f9d5a;
+  --nv-pine-deep: #17653a;
+  --nv-red-soft: rgba(31, 122, 61, 0.08);
+  --nv-shadow: 0 18px 50px -18px rgba(3, 30, 12, 0.6);
+  --mn-banana: #ffd23f;
+  --mn-bark: #6b4a2b;
+  --mn-vine: #2e6b2a;
+
+  background:
+    radial-gradient(70% 45% at 78% -6%, rgba(255, 226, 120, 0.35) 0%, transparent 70%),
+    radial-gradient(120% 70% at 50% -10%, #3aa657 0%, transparent 62%),
+    linear-gradient(180deg, var(--nv-red) 0%, var(--nv-red-deep) 50%, var(--nv-red-night) 100%);
+}
+body:has(.navidad.monos) { background: #0a2a16; }
+
+/* Navidad's hard-coded reds, in jungle. */
+.monos .nv-btn:hover:not(:disabled) { box-shadow: 0 10px 22px -12px rgba(3, 40, 15, 0.8); }
+.monos .nv-btn-gold:hover:not(:disabled),
+.monos .nv-start:hover:not(:disabled) { background: #ffdf6b; }
+.monos .nv-option:hover { border-color: rgba(31, 122, 61, 0.45); }
+.monos .nv-chip-open { background: rgba(47, 157, 90, 0.14); }
+.monos .nv-start { animation-name: nv-fade-up, mn-start-glow; }
+@keyframes mn-start-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 63, 0.55), 0 14px 30px -14px rgba(0, 30, 10, 0.8); }
+  50% { box-shadow: 0 0 0 14px rgba(255, 210, 63, 0), 0 14px 30px -14px rgba(0, 30, 10, 0.8); }
+}
+.monos.nv-stage,
+.monos .nv-stage {
+  background:
+    radial-gradient(60% 50% at 85% -10%, rgba(255, 226, 120, 0.3) 0%, transparent 70%),
+    radial-gradient(90% 70% at 20% 0%, #3aa657 0%, transparent 60%),
+    linear-gradient(160deg, var(--nv-red) 0%, var(--nv-red-deep) 50%, var(--nv-red-night) 100%);
+}
+.monos .pm-stage-icon { box-shadow: 0 20px 50px -24px rgba(0, 25, 8, 0.9); }
+.monos .nv-stage-qr { box-shadow: 0 30px 80px -30px rgba(0, 25, 8, 0.85); }
+
+/* ---------------------------------------------------------------
+   Jungle canvas + vines
+   --------------------------------------------------------------- */
+.mn-jungle {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.nv-stage .mn-jungle { position: absolute; }
+
+.mn-vines {
+  position: relative;
+  z-index: 1; /* behind the cards and titles */
+  display: flex;
+  justify-content: space-between;
+  height: 0;
+  padding: 0 2%;
+  pointer-events: none;
+}
+.mn-vine {
+  position: relative;
+  display: block;
+  width: 3px;
+  height: var(--len);
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #123d16, var(--mn-vine));
+  transform-origin: top center;
+  animation: mn-sway 5s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.7s);
+}
+/* A leaf at the tip of every vine. */
+.mn-vine::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -0.6rem;
+  width: 1.2rem;
+  height: 0.75rem;
+  border-radius: 0 100% 0 100%;
+  background: linear-gradient(135deg, #5cc96f, #2a8a3e);
+  transform: translateX(-20%) rotate(35deg);
+}
+.mn-vine:nth-child(even)::after { transform: translateX(-80%) rotate(-55deg) scaleX(-1); }
+.mn-swinger {
+  position: absolute;
+  left: 50%;
+  bottom: -2.4rem;
+  font-size: 2.6rem;
+  line-height: 1;
+  transform: translateX(-50%) rotate(180deg) scaleX(-1);
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+}
+.mn-vine:has(.mn-swinger) { animation: mn-swing 3.4s ease-in-out infinite; }
+.mn-vine:has(.mn-swinger)::after { display: none; }
+@keyframes mn-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes mn-swing { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
+.nv-stage .mn-vines { position: absolute; top: 0; left: 0; right: 0; z-index: 1; }
+.nv-stage .mn-vine { height: calc(var(--len) * 1.6); }
+.nv-stage .mn-swinger { font-size: 4rem; bottom: -3.8rem; }
+
+/* ---------------------------------------------------------------
+   Brand
+   --------------------------------------------------------------- */
+.mn-wordmark {
+  font-family: var(--nv-display);
+  font-weight: 900;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  color: var(--nv-white);
+}
+.mn-wordmark-emoji { display: inline-block; font-size: 0.95em; transform-origin: 50% 90%; }
+.nv-stage-top .mn-wordmark { font-size: clamp(1.4rem, 2.2vw, 2.4rem); }
+.mn-vote .nv-head { padding-top: 1.1rem; justify-content: flex-end; }
+
+/* ---------------------------------------------------------------
+   Voter: welcome
+   --------------------------------------------------------------- */
+.mn-hero-emoji {
+  margin-bottom: 0.4rem;
+  font-size: clamp(4.6rem, 24vw, 7.5rem);
+  line-height: 1;
+  opacity: 0;
+  animation: nv-fade-up 0.7s var(--ease-expo) 0.05s forwards;
+}
+.mn-hero-emoji span {
+  display: inline-block;
+  transform-origin: 50% 0;
+  animation: mn-hang 3.6s ease-in-out 0.8s infinite;
+  filter: drop-shadow(0 14px 18px rgba(0, 20, 6, 0.45));
+}
+@keyframes mn-hang { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+.mn-welcome-title { font-size: clamp(3.6rem, 19vw, 7.4rem); }
+.nv-welcome-line.is-banana { font-style: italic; font-weight: 400; color: var(--mn-banana); }
+.nv-welcome-line.is-small { font-size: 0.5em; line-height: 1.2; letter-spacing: -0.01em; }
+.mn-start span { font-size: 1.4rem; line-height: 1; display: inline-block; animation: mn-wiggle 2.4s ease-in-out infinite; }
+@keyframes mn-wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-18deg); } 92% { transform: rotate(14deg); } }
+.mn-vote .nv-title { font-size: clamp(2.2rem, 9vw, 3.8rem); }
+
+/* ---------------------------------------------------------------
+   Voter: category + members
+   --------------------------------------------------------------- */
+.mn-category { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.9rem; align-items: center; margin-top: 1rem; }
+.mn-category .nv-question { margin: 0; }
+.mn-category-emoji {
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 16px;
+  background: var(--nv-red-soft);
+  font-size: 2rem;
+  line-height: 1;
+}
+.mn-vote #roomLead { margin-top: 0.7rem; }
+
+.mn-filter { margin-bottom: 0.9rem; }
+.mn-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr));
+  gap: 0.6rem;
+}
+.mn-member {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  min-height: 7.6rem;
+  padding: 0.9rem 0.6rem 0.8rem;
+  border: 2px solid var(--nv-rule);
+  border-radius: 18px;
+  background: var(--nv-white);
+  color: var(--nv-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.18s var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.mn-member:hover { border-color: rgba(31, 122, 61, 0.45); }
+.mn-member:active { transform: scale(0.97); }
+.mn-member.is-picked {
+  border-color: var(--nv-red);
+  background: linear-gradient(180deg, rgba(255, 210, 63, 0.28), rgba(255, 210, 63, 0.08));
+  box-shadow: 0 10px 24px -16px rgba(3, 40, 15, 0.9);
+}
+.mn-member-name { font-weight: 600; font-size: 0.98rem; line-height: 1.2; overflow-wrap: anywhere; }
+.mn-member-pick {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.45rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  opacity: 0;
+  transform: scale(0.4) rotate(-30deg);
+  transition: opacity 0.2s var(--ease), transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.mn-member.is-picked .mn-member-pick { opacity: 1; transform: none; }
+.mn-member.is-picked .mn-avatar { animation: mn-bounce 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes mn-bounce { 40% { transform: scale(1.18) rotate(-6deg); } }
+.mn-empty { margin-top: 0.6rem; color: var(--nv-muted); font-size: 0.9rem; }
+
+.mn-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  font-family: var(--nv-display);
+  font-weight: 900;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+  color: var(--nv-ink);
+  background: var(--tone, #ffd23f);
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.12);
+}
+.mn-avatar.tone-a { --tone: #ffd23f; }
+.mn-avatar.tone-b { --tone: #8fdc8a; }
+.mn-avatar.tone-c { --tone: #e6c39a; }
+.mn-avatar.tone-d { --tone: #ffb067; }
+.mn-avatar.tone-e { --tone: #9fd8e8; }
+.mn-avatar.tone-f { --tone: #f2a3b8; }
+
+/* ---------------------------------------------------------------
+   Voter: results, revealed on the phone
+   --------------------------------------------------------------- */
+.mn-results { display: grid; gap: 1.4rem; margin-top: 1.2rem; }
+.mn-result-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; font-family: var(--nv-display); font-size: 1.35rem; font-weight: 700; }
+.mn-result-title small { font-family: var(--nv-mono); font-size: 0.75rem; font-weight: 400; color: var(--nv-muted); }
+.mn-podium { display: grid; gap: 0.6rem; margin: 0.9rem 0 1rem; list-style: none; }
+.mn-place {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "medal label votes" "medal people votes";
+  column-gap: 0.8rem;
+  row-gap: 0.25rem;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  border-radius: 16px;
+  background: var(--nv-snow);
+  border: 1.5px solid var(--nv-rule);
+}
+.mn-place-medal { grid-area: medal; font-size: 2rem; line-height: 1; }
+.mn-place-label { grid-area: label; font-family: var(--nv-mono); font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--nv-muted); }
+.mn-place-people { grid-area: people; display: grid; gap: 0.35rem; min-width: 0; }
+.mn-place-person { display: flex; align-items: center; gap: 0.55rem; min-width: 0; }
+.mn-place-person strong { font-family: var(--nv-display); font-size: 1.2rem; line-height: 1.15; overflow-wrap: anywhere; }
+.mn-place-person .mn-avatar { width: 2.3rem; height: 2.3rem; font-size: 0.85rem; }
+.mn-place-votes { grid-area: votes; font-family: var(--nv-mono); font-size: 0.8rem; color: var(--nv-muted); white-space: nowrap; }
+.mn-place-secret { font-family: var(--nv-display); font-weight: 900; font-size: 1.6rem; color: var(--nv-muted); letter-spacing: 0.2em; }
+.mn-place.is-hidden { opacity: 0.6; border-style: dashed; }
+.mn-place.is-hidden .mn-place-medal { filter: grayscale(1); opacity: 0.6; }
+.mn-place.is-shown { animation: mn-place-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes mn-place-in { from { opacity: 0; transform: translateY(14px) scale(0.94); } }
+.mn-place-1:not(.is-hidden) {
+  padding: 1.1rem 1rem;
+  border: 2px solid var(--nv-gold-deep);
+  background: linear-gradient(110deg, rgba(255, 210, 63, 0.45), rgba(255, 210, 63, 0.12));
+  box-shadow: 0 16px 34px -22px rgba(120, 80, 0, 0.9);
+}
+.mn-place-1:not(.is-hidden) .mn-place-medal { font-size: 2.8rem; }
+.mn-place-1:not(.is-hidden) .mn-place-person strong { font-size: 1.6rem; }
+.mn-place-1:not(.is-hidden) .mn-place-label { color: var(--nv-ink); font-weight: 600; }
+.mn-reveal { font-size: 1.05rem; min-height: 3.4rem; }
+
+.mn-all { border-top: 1px dashed var(--nv-rule); padding-top: 0.8rem; }
+.mn-all summary { cursor: pointer; font-weight: 600; color: var(--nv-red-deep); }
+.mn-all ol { display: grid; gap: 0.4rem; margin-top: 0.7rem; list-style: none; }
+.mn-all li { display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(4rem, 1.4fr) 2ch; gap: 0.7rem; align-items: center; font-size: 0.9rem; }
+.mn-all li span:first-child { overflow-wrap: anywhere; }
+.mn-all li span:last-child { font-family: var(--nv-mono); text-align: right; }
+.mn-all-bar { height: 0.6rem; border-radius: 999px; background: rgba(24, 36, 26, 0.08); overflow: hidden; }
+.mn-all-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--nv-pine), var(--nv-gold)); }
+
+/* Banana burst */
+.mn-burst { position: fixed; z-index: 60; width: 0; height: 0; pointer-events: none; }
+.mn-burst span {
+  position: absolute;
+  font-size: 1.5rem;
+  line-height: 1;
+  animation: mn-burst 1.4s var(--ease-expo) forwards;
+}
+@keyframes mn-burst {
+  0% { transform: translate(-50%, -50%) scale(0.4) rotate(0); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(calc(var(--dx) - 50%), calc(var(--dy) + 110px)) scale(1) rotate(var(--rot)); opacity: 0; }
+}
+.nv-stage .mn-burst span { font-size: 3rem; }
+
+/* ---------------------------------------------------------------
+   Host + projector
+   --------------------------------------------------------------- */
+.mn-emoji-icon { display: block; line-height: 1; font-size: 1.6rem; }
+.pm-stage-icon .mn-emoji-icon { font-size: clamp(2.8rem, 5vw, 5.6rem); }
+.pm-recap .mn-emoji-icon { font-size: 1.4em; }
+.mn-admin .nv-admin-top { padding-top: 1rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mn-vine, .mn-hero-emoji span, .mn-start span { animation: none; }
+}
+
+/* Once the voter leaves the welcome screen the swinger would hang over the titles. */
+.mn-vote:has(#welcomeView[hidden]) .mn-swinger { display: none; }

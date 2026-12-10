@@ -1,0 +1,108 @@
+---
+// Falling leaves (and the odd banana) behind the /monos/ room. Canvas,
+// DPR-aware, pauses when the tab is hidden or the canvas is not shown, and
+// draws a still scatter under prefers-reduced-motion.
+export interface Props {
+  /** Pieces per 10,000 css px² (the projector uses a bit more). */
+  density?: number;
+}
+const { density = 0.22 } = Astro.props;
+---
+
+<canvas class="mn-jungle" data-density={density} aria-hidden="true"></canvas>
+
+<script>
+  type Piece = { x: number; y: number; size: number; vy: number; drift: number; phase: number; spin: number; angle: number; glyph: string; alpha: number };
+
+  // Mostly leaves; bananas are the rare treat.
+  const GLYPHS = ['🍃', '🍃', '🍃', '🌿', '🍂', '🍃', '🌿', '🍌'];
+
+  document.querySelectorAll<HTMLCanvasElement>('canvas.mn-jungle').forEach((canvas) => {
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const density = Number(canvas.dataset.density) || 0.22;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let pieces: Piece[] = [];
+    let width = 0;
+    let height = 0;
+    let frame = 0;
+    let last = 0;
+
+    const makePiece = (anywhere: boolean): Piece => {
+      const size = 14 + Math.random() ** 2 * 18;
+      return {
+        x: Math.random() * width,
+        y: anywhere ? Math.random() * height : -30,
+        size,
+        vy: 18 + size * 1.1 + Math.random() * 14,
+        drift: 14 + Math.random() * 30,
+        phase: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 1.6,
+        angle: Math.random() * Math.PI * 2,
+        glyph: GLYPHS[Math.floor(Math.random() * GLYPHS.length)],
+        alpha: 0.35 + Math.random() * 0.45,
+      };
+    };
+
+    const resize = () => {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const target = Math.min(70, Math.round((width * height) / 10000 * density));
+      while (pieces.length < target) pieces.push(makePiece(true));
+      pieces.length = target;
+    };
+
+    const draw = (time: number) => {
+      context.clearRect(0, 0, width, height);
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      for (const piece of pieces) {
+        const sway = Math.sin(time / 1500 + piece.phase) * piece.drift;
+        context.save();
+        context.globalAlpha = piece.alpha;
+        context.translate(piece.x + sway, piece.y);
+        context.rotate(piece.angle + Math.sin(time / 900 + piece.phase) * 0.5);
+        context.font = `${piece.size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        context.fillText(piece.glyph, 0, 0);
+        context.restore();
+      }
+    };
+
+    const tick = (time: number) => {
+      const dt = Math.min(0.05, (time - (last || time)) / 1000);
+      last = time;
+      if (canvas.getClientRects().length === 0) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      for (let index = 0; index < pieces.length; index += 1) {
+        const piece = pieces[index];
+        piece.y += piece.vy * dt;
+        piece.angle += piece.spin * dt;
+        if (piece.y - piece.size > height) pieces[index] = makePiece(false);
+      }
+      draw(time);
+      frame = requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      cancelAnimationFrame(frame);
+      last = 0;
+      if (motion.matches || document.hidden) {
+        draw(0);
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+
+    resize();
+    start();
+    window.addEventListener('resize', () => { resize(); if (motion.matches) draw(0); });
+    document.addEventListener('visibilitychange', start);
+    motion.addEventListener('change', start);
+  });
+</script>
