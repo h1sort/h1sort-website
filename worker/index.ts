@@ -9,6 +9,7 @@
 import { SITE_CONTEXT } from './site-context';
 import { handleTankApi, handleTankLink } from './tank';
 import { handleAudiobookApi, type R2Bucket } from './audiobook';
+import { handleMonosSong } from './monos';
 import { MAX_POLL_OPTIONS, MAX_RANK_SIZE, isAwardsGroup, optionCapFor } from '../src/lib/poll-limits';
 
 export interface Env {
@@ -141,6 +142,14 @@ export default {
         return await handleAudiobookApi(request, env, url);
       } catch (error) {
         console.error('audiobook request failed', error instanceof Error ? error.message : 'unknown error');
+        return json({ error: 'internal error' }, 500);
+      }
+    }
+    if (url.pathname === '/api/monos/song') {
+      try {
+        return await handleMonosSong(request, env);
+      } catch (error) {
+        console.error('monos song failed', error instanceof Error ? error.message : 'unknown error');
         return json({ error: 'internal error' }, 500);
       }
     }

@@ -104,10 +104,10 @@ body:has(.navidad.monos) { background: #0a2a16; }
 .mn-swinger {
   position: absolute;
   left: 50%;
-  bottom: -2.4rem;
+  bottom: -2.1rem; /* head over the tip of the vine */
   font-size: 2.6rem;
   line-height: 1;
-  transform: translateX(-50%) rotate(180deg) scaleX(-1);
+  transform: translateX(-50%);
   filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
 }
 .mn-vine:has(.mn-swinger) { animation: mn-swing 3.4s ease-in-out infinite; }
@@ -116,7 +116,7 @@ body:has(.navidad.monos) { background: #0a2a16; }
 @keyframes mn-swing { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
 .nv-stage .mn-vines { position: absolute; top: 0; left: 0; right: 0; z-index: 1; }
 .nv-stage .mn-vine { height: calc(var(--len) * 1.6); }
-.nv-stage .mn-swinger { font-size: 4rem; bottom: -3.8rem; }
+.nv-stage .mn-swinger { font-size: 4rem; bottom: -3.3rem; }
 
 /* ---------------------------------------------------------------
    Brand
@@ -130,7 +130,35 @@ body:has(.navidad.monos) { background: #0a2a16; }
 }
 .mn-wordmark-emoji { display: inline-block; font-size: 0.95em; transform-origin: 50% 90%; }
 .nv-stage-top .mn-wordmark { font-size: clamp(1.4rem, 2.2vw, 2.4rem); }
-.mn-vote .nv-head { padding-top: 1.1rem; justify-content: flex-end; }
+.mn-vote .nv-head { padding-top: 1.1rem; gap: 1rem; }
+.mn-vote .mn-brand { margin-left: auto; flex: none; }
+
+/* Song button */
+.mn-music {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.95rem;
+  border: 1.5px solid rgba(255, 253, 246, 0.4);
+  border-radius: 999px;
+  background: var(--nv-red-deep);
+  color: var(--nv-white);
+  font-family: var(--nv-mono);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+.mn-music[hidden] { display: none; }
+.mn-music:focus-visible { outline: 2px solid var(--mn-banana); outline-offset: 3px; }
+.mn-music-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-music-bars { display: flex; flex: none; align-items: flex-end; gap: 2px; height: 0.9rem; }
+.mn-music-bars i { width: 3px; height: 25%; border-radius: 2px; background: var(--mn-banana); }
+.mn-music.is-playing .mn-music-bars i { height: 100%; transform-origin: bottom; animation: mn-bars 0.8s ease-in-out infinite alternate; }
+.mn-music.is-playing .mn-music-bars i:nth-child(2) { animation-delay: -0.5s; }
+.mn-music.is-playing .mn-music-bars i:nth-child(3) { animation-delay: -0.25s; }
+.mn-music:not(.is-playing) .mn-music-title { opacity: 0.65; }
+@keyframes mn-bars { from { transform: scaleY(0.25); } }
 
 /* ---------------------------------------------------------------
    Voter: welcome
@@ -316,7 +344,7 @@ body:has(.navidad.monos) { background: #0a2a16; }
 .mn-admin .nv-admin-top { padding-top: 1rem; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mn-vine, .mn-hero-emoji span, .mn-start span { animation: none; }
+  .mn-vine, .mn-hero-emoji span, .mn-start span, .mn-music.is-playing .mn-music-bars i { animation: none; }
 }
 
 /* Once the voter leaves the welcome screen the swinger would hang over the titles. */

@@ -21,6 +21,7 @@ export const MONOS = {
   name: 'Mono del año 2026',
   dateLabel: 'dic · 2026',
   path: '/monos/',
+  song: { src: '/api/monos/song', title: 'dopamina · Peso Pluma & Tito Double P' },
   /** The host page finds (or creates) the room by this title. */
   roomTitle: 'Monos 🦧 · Mono del año 2026',
 } as const;

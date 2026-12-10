@@ -24,13 +24,14 @@ import {
 
 // Minimal R2 surface, like the D1 one in index.ts.
 export interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
+  get(key: string, options?: { range?: Headers }): Promise<R2ObjectBody | null>;
   put(key: string, value: ArrayBuffer | Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   delete(keys: string | string[]): Promise<void>;
 }
 interface R2ObjectBody {
   body: ReadableStream<Uint8Array>;
   size: number;
+  range?: { offset?: number; length?: number; suffix?: number };
 }
 
 export interface AudiobookEnv {
