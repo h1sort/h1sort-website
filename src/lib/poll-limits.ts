@@ -20,3 +20,7 @@ export const isAwardsGroup = (code: string | null | undefined) =>
 
 export const optionCapFor = (groupCode: string | null | undefined) =>
   isAwardsGroup(groupCode) ? MAX_AWARDS_OPTIONS : MAX_POLL_OPTIONS;
+
+/** The Monos room is the poll group with this title. Hosts in the worker's
+ * POLLS_MONOS_ADMINS secret can only reach that group. */
+export const MONOS_ROOM_TITLE = 'Monos 🦧 · Mono del año 2026';
