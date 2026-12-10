@@ -189,7 +189,9 @@ const stageKeys = [
       categoryOf,
       categoryQuestion,
       monosVoterUrl,
+      isRanked,
       podium,
+      scoreText,
       shareText,
       votos,
     } from '../../lib/monos';
@@ -376,7 +378,7 @@ const stageKeys = [
               <span class="pm-category-icon">${iconOf(category)}</span>
               <div><h3>${escapeHtml(category.title)}</h3><p>${escapeHtml(category.description)} · ${poll.options.length} monos</p></div>
             </div>
-            ${peeking.has(poll.id) ? topMarkup(tiers) : ''}
+            ${peeking.has(poll.id) ? topMarkup(poll, tiers) : ''}
             <div class="nv-btn-row">
               ${actions}
               <button class="nv-btn nv-btn-ghost nv-btn-sm" type="button" data-project="${index}">Proyectar esta</button>
@@ -388,10 +390,10 @@ const stageKeys = [
       }).join('') : '<li class="nv-poll-empty">Aún no hay votación. Créala arriba con la lista de los Monos.</li>';
     }
 
-    function topMarkup(tiers: PodiumTier[]) {
+    function topMarkup(poll: Poll, tiers: PodiumTier[]) {
       if (!tiers.length) return '<p class="pm-top-empty">Todavía no hay votos.</p>';
       return `<ol class="pm-top">${tiers.map((tier) => `
-        <li><span>${tier.place}º · ${tier.people.map((person) => escapeHtml(person.label)).join(' · ')}${tier.people.length > 1 ? ' (empate)' : ''}</span><span>${votos(tier.count)}</span></li>`).join('')}</ol>`;
+        <li><span>${tier.place}º · ${tier.people.map((person) => escapeHtml(person.label)).join(' · ')}${tier.people.length > 1 ? ' (empate)' : ''}</span><span>${scoreText(poll, tier.count)}</span></li>`).join('')}</ol>`;
     }
 
     // ---------------------------------------------------------------
@@ -563,7 +565,7 @@ const stageKeys = [
         stageMain.innerHTML = `
           <p class="nv-stage-eyebrow"><span class="nv-live-dot"></span>${position} · Votación abierta</p>
           ${categoryBlock(poll)}
-          <p class="nv-stage-lead">Elige al mono en tu celular.</p>
+          <p class="nv-stage-lead">${isRanked(poll) ? `Elige tu top ${poll.rankSize} en tu celular.` : 'Elige al mono en tu celular.'}</p>
           <p class="nv-stage-counter"><strong data-live-total>${pollTotal(poll)}</strong> <span data-live-unit></span></p>`;
         updateStageNumbers(poll);
         return;
@@ -599,7 +601,7 @@ const stageKeys = [
               <div class="pm-place${tier.place === 1 ? ' is-first' : ''}${shown ? (fresh ? ' is-shown' : '') : ' is-hidden'}" ${tier.place === 1 ? 'data-first' : ''}>
                 <span class="pm-place-num">${tier.place}º</span>
                 <span class="pm-place-names">${tier.people.length > 1 ? '<small>Empate</small>' : ''}${names}</span>
-                <span class="pm-place-votes">${votos(tier.count)}</span>
+                <span class="pm-place-votes">${scoreText(poll, tier.count)}</span>
               </div>`;
           }).join('')}
         </div>`;

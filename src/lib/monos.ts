@@ -11,9 +11,11 @@
 // reveal the podium on their own phone (3rd, 2nd, 1st), and the projector
 // stage works too when the Monos are together.
 
-import type { Poll, PollOption } from './navidad';
+import { type Poll, type PollOption, isRanked, pts } from './navidad';
+import { type PodiumTier, podium as podiumByVotes, votos } from './premios';
 
-export { fold, podium, searchPeople, votos, type PodiumTier } from './premios';
+export { isRanked };
+export { fold, searchPeople, votos, type PodiumTier } from './premios';
 
 export const MONOS = {
   group: 'Monos',
@@ -68,6 +70,30 @@ const TONES = ['tone-a', 'tone-b', 'tone-c', 'tone-d', 'tone-e', 'tone-f'];
 export const toneOf = (option: PollOption) => TONES[option.position % TONES.length];
 
 export const pollTotal = (poll: Poll) => poll.options.reduce((sum, option) => sum + (option.count ?? 0), 0);
+
+/** What a member is ranked by: points on a top N question, else votes. */
+export const scoreOf = (poll: Poll, option: PollOption) => (isRanked(poll) ? option.points : option.count) ?? 0;
+
+/** "12 pts" or "4 votos", depending on the question. */
+export const scoreText = (poll: Poll, score: number) => (isRanked(poll) ? pts(score) : votos(score));
+
+/** Podium tiers. Top N questions go by points, then 1st places; only an equal
+ * pair of both is a tie. */
+export function podium(poll: Poll, places = 3): PodiumTier[] {
+  if (!isRanked(poll)) return podiumByVotes(poll, places);
+  const firsts = (option: PollOption) => option.count ?? 0;
+  const tiers: PodiumTier[] = [];
+  const ranked = poll.options
+    .filter((option) => scoreOf(poll, option) > 0)
+    .sort((left, right) => scoreOf(poll, right) - scoreOf(poll, left) || firsts(right) - firsts(left)
+      || left.label.localeCompare(right.label, 'es'));
+  for (const option of ranked) {
+    const last = tiers[tiers.length - 1];
+    if (last && last.count === scoreOf(poll, option) && firsts(last.people[0]) === firsts(option)) last.people.push(option);
+    else tiers.push({ place: tiers.length + 1, count: scoreOf(poll, option), people: [option] });
+  }
+  return tiers.slice(0, places);
+}
 
 /** Banana burst: emoji bits that fly out of an element. No-op under reduced motion. */
 export function bananaBurst(anchor: HTMLElement, pieces = 18, container: HTMLElement = document.body): void {
