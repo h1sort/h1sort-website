@@ -46,6 +46,23 @@ window.agentBadge = (on, fwd) => `<div class="agent-mini">${window.agentSVG(on)}
     #s-portada .pt-qr .qr-tile { width: 300px; height: 300px; padding: 18px; }
     #s-portada .pt-qr .url { margin-top: 16px; font-family: var(--mono); font-size: 22px; }
 
+    #s-quien .a0-who-l { position: absolute; left: var(--pad-x); top: var(--pad-y); width: 860px; }
+    #s-quien .a0-title { font-family: var(--mono); font-size: 72px; font-weight: 500; letter-spacing: -0.02em; margin: 0; }
+    #s-quien .a0-id { display: flex; align-items: center; gap: 40px; margin-top: 56px; }
+    #s-quien .a0-portrait { flex: none; width: 240px; height: 240px; border-radius: 50%; overflow: hidden;
+      border: var(--stroke) solid var(--faint); box-shadow: 0 0 0 10px #000, 0 0 0 12px var(--hair); }
+    #s-quien .a0-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(1); }
+    #s-quien .a0-nm { font-size: 68px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; }
+    #s-quien .a0-role { font-size: 34px; line-height: 1.3; margin-top: 14px; }
+    #s-quien .a0-stats { display: flex; gap: 80px; margin-top: 60px; }
+    #s-quien .a0-stats .big { font-size: 110px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
+    #s-quien .a0-stats .cap { font-size: 32px; color: var(--dim); margin-top: 12px; }
+    #s-quien .a0-qrs { position: absolute; right: var(--pad-x); top: var(--pad-y); display: grid; grid-template-columns: repeat(2, 340px); gap: 24px 40px; }
+    #s-quien .a0-qr { text-align: center; }
+    #s-quien .a0-qr .tile { width: 340px; height: 340px; padding: 22px; border-radius: 20px; background: #fff; }
+    #s-quien .a0-qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    #s-quien .a0-qr .url { margin-top: 12px; font-family: var(--mono); font-size: 22px; color: var(--fg); }
+
     #s-encuesta .en-l { position: absolute; left: var(--pad-x); top: 220px; width: 960px; }
     #s-encuesta .en-qr { position: absolute; right: 200px; top: 150px; text-align: center; }
     #s-encuesta .en-qr .qr-tile { width: 560px; height: 560px; padding: 34px; }
@@ -82,6 +99,34 @@ window.agentBadge = (on, fwd) => `<div class="agent-mini">${window.agentSVG(on)}
           <p class="pt-sub">De usuario a operador: qué delegarle a la IA, cómo construir un asistente sin código y cómo revisar lo que te contesta.</p>
         </div>
         <div class="pt-qr"><div class="qr-tile"><img src="assets/qr-slides.svg" alt="QR de las diapositivas"></div><div class="url">h1sort.com/ai-agents-101</div></div>`,
+    },
+    {
+      id: 'quien',
+      title: 'who_is_this_dude?',
+      time: 120,
+      class: 'middle',
+      particles: { shape: 'scatter', opacity: 0.2 },
+      html: `
+        <div class="a0-who-l">
+          <h1 class="a0-title">who_is_this_dude?</h1>
+          <div class="a0-id">
+            <div class="a0-portrait"><img src="assets/carlos-portrait.jpg" alt="Carlos Haro"></div>
+            <div>
+              <div class="a0-nm">Carlos Haro</div>
+              <div class="a0-role">IA en Santander México<br><span class="dim">Productos agénticos · Data &amp; AI</span></div>
+            </div>
+          </div>
+          <div class="a0-stats">
+            <div><div class="big">~10</div><div class="cap">años lidiando con datos</div></div>
+            <div><div class="big">@h1sort</div><div class="cap">en todos lados</div></div>
+          </div>
+        </div>
+        <div class="a0-qrs">
+          <div class="a0-qr"><div class="tile"><img src="assets/qr-slides.svg" alt="QR de las diapositivas"></div><div class="url">h1sort.com/ai-agents-101</div></div>
+          <div class="a0-qr"><div class="tile"><img src="assets/qr-linkedin.svg" alt="QR LinkedIn"></div><div class="url">linkedin.com/in/h1sort</div></div>
+          <div class="a0-qr"><div class="tile"><img src="assets/qr-x.svg" alt="QR X"></div><div class="url">x.com/h1sort</div></div>
+          <div class="a0-qr"><div class="tile"><img src="assets/qr-github.svg" alt="QR GitHub"></div><div class="url">github.com/h1sort</div></div>
+        </div>`,
     },
     {
       id: 'encuesta',
