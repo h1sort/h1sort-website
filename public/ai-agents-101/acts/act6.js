@@ -1,9 +1,15 @@
 // Act 6 · Revisar lo que contesta: no hay cero, seis técnicas, el set de casos conocidos (números reales de ai4data 03), lista antes de enviar.
 (() => {
   Deck.css(`
-    #s-nocero .big { font-size: 96px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; max-width: 1600px; margin: 0; }
+    #s-nocero .nc { display: grid; grid-template-columns: 1fr 820px; gap: 70px; align-items: center; margin-top: 20px; }
+    #s-nocero .big { font-size: 76px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin: 0 0 36px; }
     #s-nocero .big .faint { color: var(--faint); }
     #s-nocero .big em { font-weight: 500; }
+    #s-nocero .ev { font-size: 32px; line-height: 1.3; border-left: 3px solid var(--accent); padding-left: 26px; margin: 0 0 40px; }
+    #s-nocero .ev b { color: var(--accent); font-weight: 500; }
+    #s-nocero .fig .frame { width: 820px; height: 613px; background: #fff; border-color: var(--faint); }
+    #s-nocero .fig .frame img { object-fit: contain; }
+    #s-nocero .fig .cite { margin-top: 14px; font-size: 18px; }
 
     #s-tecnicas .tc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px 40px; max-width: 1680px; }
     #s-tecnicas .tc .box { padding: 24px 30px; min-height: 250px; }
@@ -50,8 +56,17 @@
       particles: { shape: 'split', opacity: 0.18 },
       html: `
         <div class="t-label">05 · Cómo revisar lo que contesta</div>
-        <p class="big"><span class="faint">No puedes llevar las alucinaciones a cero.</span></p>
-        <p class="big" data-step="1">Sí puedes diseñar el trabajo para <em>atraparlas</em>.</p>`,
+        <div class="nc">
+          <div>
+            <p class="big"><span class="faint">No puedes llevar las alucinaciones a cero.</span></p>
+            <p class="ev" data-step="1">Misma pregunta, temperatura 0, <b>1,000 veces</b>: <b>80 respuestas distintas</b>. En cada palabra, el modelo escoge entre opciones probables.</p>
+            <p class="big" data-step="2">Sí puedes diseñar el trabajo para <em>atraparlas</em>.</p>
+          </div>
+          <div class="fig" data-step="1">
+            <div class="frame"><img src="assets/nondeterminism.jpg" alt="Probabilidades de cada palabra siguiente según un modelo de lenguaje"></div>
+            <div class="cite">Horace He y Thinking Machines, "Defeating Nondeterminism in LLM Inference", sep 2025</div>
+          </div>
+        </div>`,
     },
     {
       id: 'tecnicas',

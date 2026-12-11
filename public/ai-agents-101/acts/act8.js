@@ -26,7 +26,7 @@
     #s-reglas .rl .k { font-family: var(--mono); font-size: 20px; color: var(--accent); letter-spacing: .2em; }
 
     #s-respuestas .rs { list-style: none; padding: 0; margin: 0; max-width: 1700px; }
-    #s-respuestas .rs li { display: grid; grid-template-columns: 620px 1fr; gap: 40px; padding: 22px 0; border-top: 2px solid var(--hair); align-items: baseline; }
+    #s-respuestas .rs li { display: grid; grid-template-columns: 540px 1fr; gap: 40px; padding: 18px 0; border-top: 2px solid var(--hair); align-items: baseline; }
     #s-respuestas .rs li:last-child { border-bottom: 2px solid var(--hair); }
     #s-respuestas .rs .q { font-size: 32px; color: var(--dim); }
     #s-respuestas .rs .a { font-size: 34px; }
@@ -110,11 +110,12 @@
         <h2 class="t-title">Las preguntas del principio, en una línea</h2>
         <ul class="rs">
           <li><span class="q">Dónde usar IA y dónde no</span><span class="a">Donde el error es barato o lo puedes revisar.</span></li>
-          <li data-step="1"><span class="q">Qué no delegarle</span><span class="a">Juzgar cuando el error es caro, y la relación.</span></li>
-          <li data-step="2"><span class="q">Prompt, copiloto, RAG o agente</span><span class="a">El peldaño más bajo que resuelva el problema.</span></li>
-          <li data-step="3"><span class="q">Cómo validar</span><span class="a">Fuente, citas, números con herramienta, casos conocidos.</span></li>
-          <li data-step="4"><span class="q">Cuánto cuesta y cuándo parar</span><span class="a">Personas, no tokens. El criterio para parar, por escrito y antes.</span></li>
-          <li data-step="5"><span class="q">Seguridad y datos</span><span class="a">Semáforo de datos y permisos mínimos.</span></li>
+          <li data-step="1"><span class="q">Qué no delegarle</span><span class="a">Decidir cuando el error es caro: una computadora no rinde cuentas.</span></li>
+          <li data-step="2"><span class="q">Prompt, copiloto, RAG o agente</span><span class="a">Todo es agente: dale la correa más corta que lo resuelva.</span></li>
+          <li data-step="3"><span class="q">Mejores prompts y skills</span><span class="a">Contexto correcto y varias vueltas; skills, un estándar abierto.</span></li>
+          <li data-step="4"><span class="q">Cómo validar</span><span class="a">Atrápalas: fuente, citas, números con herramienta, casos conocidos.</span></li>
+          <li data-step="5"><span class="q">Cuánto cuesta y cuándo parar</span><span class="a">Personas, no tokens. El criterio para parar, por escrito y antes.</span></li>
+          <li data-step="6"><span class="q">Seguridad y datos</span><span class="a">Semáforo de datos y permisos mínimos.</span></li>
         </ul>`,
     },
     {
@@ -128,7 +129,7 @@
         <h2 class="t-title">Para el lunes</h2>
         <ol>
           <li><div>Escoge una tarea verde que repitas cada semana<span>Error barato, fácil de revisar, sin datos de clientes.</span></div></li>
-          <li><div>Termina el asistente del lab<span>Seis partes, guardado, con un ejemplo bueno.</span></div></li>
+          <li><div>Termina el asistente del lab<span>Con su contexto, guardado, con un ejemplo bueno.</span></div></li>
           <li><div>Pruébalo con cinco casos cuya respuesta ya sabes<span>Uno de ellos, "no sé".</span></div></li>
           <li><div>Mide el tiempo antes y después<span>Con eso ya tienes tu primer caso de negocio.</span></div></li>
         </ol>`,
