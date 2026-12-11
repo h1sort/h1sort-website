@@ -169,14 +169,14 @@ window.agentBadge = (on, fwd) => `<div class="agent-mini">${window.agentSVG(on)}
       time: 120,
       particles: { shape: 'swarm', opacity: 0.1 },
       html: `
-        <div class="t-label">Hoy · 2 h 40 con pausa</div>
+        <div class="t-label">Hoy · 2 h 45</div>
         <h2 class="t-title">Hoy</h2>
         <ul class="hy">
           <li><span class="n">01</span><span>Qué es un modelo de lenguaje y por qué inventa</span><span class="m">15 min</span></li>
           <li><span class="n">02</span><span>Dónde sí, dónde no, y qué nunca delegar</span><span class="m">20 min</span></li>
-          <li><span class="n">03</span><span>Prompt, copiloto, RAG o agente: cuál y cuándo</span><span class="m">15 min</span></li>
-          <li class="pause"><span class="n">··</span><span>Pausa</span><span class="m">10 min</span></li>
-          <li class="lab"><span class="n">04</span><span>De prompt a agente, sin código · lab</span><span class="m">45 min</span></li>
+          <li><span class="n">03</span><span>Todo es agente: cuánta correa le das</span><span class="m">15 min</span></li>
+          <li class="pause"><span class="n">··</span><span>Preguntas</span><span class="m">5 min</span></li>
+          <li class="lab"><span class="n">04</span><span>De prompt a agente, sin código · lab</span><span class="m">50 min</span></li>
           <li><span class="n">05</span><span>Cómo revisar lo que te contesta</span><span class="m">20 min</span></li>
           <li><span class="n">06</span><span>Cuánto cuesta, cuándo escalar, cuándo parar</span><span class="m">15 min</span></li>
           <li><span class="n">07</span><span>Datos, seguridad y conexiones</span><span class="m">15 min</span></li>
