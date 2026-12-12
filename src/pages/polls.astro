@@ -129,6 +129,7 @@ import Base from '../layouts/Base.astro';
       status: PollStatus;
       kind: PollKind;
       maxLength: number | null;
+      anonymous?: boolean;
       openedAt: string | null;
       closedAt: string | null;
       options: PollOption[];
@@ -165,6 +166,7 @@ import Base from '../layouts/Base.astro';
     let activeVoteCode = '';
     let activeGroupCode = '';
     let activeVoteKind: PollKind = 'choice';
+    let activeVoteAnonymous = false;
 
     const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, (character) => ({
       '&': '&amp;',
@@ -420,6 +422,7 @@ import Base from '../layouts/Base.astro';
       progress?: { groupTitle: string; current: number; total: number },
     ) {
       activeVoteKind = poll.kind;
+      activeVoteAnonymous = poll.anonymous === true;
       byId<HTMLElement>('voteGroup').textContent = progress?.groupTitle ?? poll.groupTitle ?? 'Live poll';
       const status = byId<HTMLElement>('voteStatus');
       status.textContent = progress ? `${progress.current} / ${progress.total}` : statusLabel(poll.status);
@@ -464,7 +467,7 @@ import Base from '../layouts/Base.astro';
               <span class="char-counter" data-char-counter>0 / ${maxLength}</span>
             </div>
           </label>
-          ${voterNameField()}
+          ${poll.anonymous ? '' : voterNameField()}
           <button class="action action-primary vote-submit" type="submit">Send answer <span aria-hidden="true">→</span></button>
         `;
         return;
@@ -482,13 +485,13 @@ import Base from '../layouts/Base.astro';
             </label>
           `).join('')}
         </fieldset>
-        ${voterNameField()}
+        ${poll.anonymous ? '' : voterNameField()}
         <button class="action action-primary vote-submit" type="submit">Cast vote <span aria-hidden="true">→</span></button>
       `;
     }
 
     // Voters register a free-text name before voting; the host sees it next
-    // to each vote. Remembered per browser.
+    // to each vote. Remembered per browser. Anonymous questions skip it.
     const VOTER_NAME_KEY = 'polls-voter-name';
     function savedVoterName(): string {
       try { return localStorage.getItem(VOTER_NAME_KEY) ?? ''; } catch { return ''; }
@@ -736,8 +739,8 @@ import Base from '../layouts/Base.astro';
     voteForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       const formData = new FormData(voteForm);
-      const name = readVoterName(formData);
-      if (!name) {
+      const name = activeVoteAnonymous ? '' : readVoterName(formData);
+      if (!activeVoteAnonymous && !name) {
         setMessage('voteMessage', 'Type your name to vote.', true);
         voteForm.querySelector<HTMLInputElement>('input[name="voterName"]')?.focus();
         return;
@@ -751,7 +754,7 @@ import Base from '../layouts/Base.astro';
         try {
           await requestJson(`/api/polls/public/${encodeURIComponent(activeVoteCode)}/answers`, {
             method: 'POST',
-            body: JSON.stringify({ body: answerBody, name }),
+            body: JSON.stringify(activeVoteAnonymous ? { body: answerBody } : { body: answerBody, name }),
           });
           if (activeGroupCode) await showPublicGroup(activeGroupCode);
           else await showPublicPoll(activeVoteCode);
@@ -774,7 +777,7 @@ import Base from '../layouts/Base.astro';
       try {
         await requestJson(`/api/polls/public/${encodeURIComponent(activeVoteCode)}/votes`, {
           method: 'POST',
-          body: JSON.stringify({ optionId, name }),
+          body: JSON.stringify(activeVoteAnonymous ? { optionId } : { optionId, name }),
         });
         if (activeGroupCode) await showPublicGroup(activeGroupCode);
         else await showPublicPoll(activeVoteCode);
