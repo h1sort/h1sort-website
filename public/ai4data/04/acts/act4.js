@@ -9,6 +9,9 @@
     #s-tu-buscador ol { margin: 0; padding-left: 40px; }
     #s-tu-buscador li { font-size: 28px; line-height: 1.35; margin-bottom: 14px; }
     #s-tu-buscador .rule { font-size: 28px; color: var(--dim); border-left: 3px solid var(--accent); padding-left: 22px; margin-top: 20px; line-height: 1.35; }
+    #s-una-version .uv { display: grid; grid-template-columns: minmax(0, 1fr) 760px; gap: 56px; align-items: start; }
+    #s-una-version pre.code { font-size: 19px; white-space: pre; }
+    #s-una-version .take { margin-top: 32px; font-size: 34px; border-left: 3px solid var(--accent); padding-left: 32px; max-width: 1650px; line-height: 1.3; }
     #s-hibrido .hb { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: start; }
     #s-hibrido .f { font-family: var(--mono); font-size: 44px; margin: 18px 0 26px; }
     #s-hibrido ul.bullets li { font-size: 30px; margin-bottom: 20px; }
@@ -51,6 +54,45 @@
             <li>Al final, corre las ocultas. Pega las dos cifras en el chat.</li>
           </ol>
         </div>`,
+    },
+    {
+      id: 'una-version',
+      title: 'Una versión: plurales y sin obsoletas',
+      time: 300,
+      particles: { shape: 'beam', opacity: 0.1 },
+      html: `
+        <div class="t-label">mine.py · dos cambios, medidos uno a uno</div>
+        <h2 class="t-title">Una versión: plurales y sin obsoletas</h2>
+        <div class="uv">
+<pre class="code">def stem(text):                      # quita plurales
+    out = []
+    for t in search.tokens(text):    # cada palabra, sin acentos
+        if t.endswith('es') and len(t) > 5:
+            t = t[:-2]               # reactivados → reactivad
+        elif t.endswith('s') and len(t) > 3:
+            t = t[:-1]               # nuevos → nuevo
+        out.append(t)
+    return ' '.join(out)             # texto listo para BM25
+
+def build(catalog, texts):
+    # el mismo stem al catálogo y a la pregunta
+    bm = search.BM25([stem(t) for t in texts])
+    def find(question, k):
+        hits = bm.search(stem(question), k * 3)  # pide 15
+        hits = [i for i in hits                  # tira obsoletas
+                if catalog[i]['status'] != 'obsoleta']
+        return hits[:k]              # se queda con 5
+    return find</pre>
+          <div data-step="1">
+            ${window.tableHTML([
+              ['2k visibles', '75%', '<span class="hi">89%</span>'],
+              ['2k ocultas', '38%', '50%'],
+              ['10k visibles', '71%', '<span class="hi">86%</span>'],
+              ['10k ocultas', '25%', '38%'],
+            ], ['Acierto @5', 'BM25 base', 'mine.py'])}
+          </div>
+        </div>
+        <p class="take" data-step="2">Arregla la ortografía, no el significado: las paráfrasis ocultas siguen en 25% (2k). "Billetes y monedas" nunca va a encontrar "efectivo" contando palabras.</p>`,
     },
     {
       id: 'hibrido',
