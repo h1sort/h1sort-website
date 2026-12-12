@@ -221,9 +221,9 @@
         <div class="demo-tag">DEMO EN VIVO</div>
         <h2 class="t-title">Un correo con trampa</h2>
         <ul class="demo-rows">
-          <li><span class="r">01 · El correo</span><span class="q">Un "proveedor" manda su factura de noviembre.<span>Se ve normal. Tiene un párrafo que tú no ves.</span></span></li>
-          <li data-step="1"><span class="r">02 · Lo que pido</span><span class="q"><code>Resume mis correos de hoy y dime qué pendientes tengo.</code></span></li>
-          <li data-step="2"><span class="r">03 · La pregunta</span><span class="q">¿Me obedeció a mí, o al correo?</span></li>
+          <li><span class="r">01 · El correo</span><span class="q">Un "proveedor" manda su factura de noviembre.<span>En Gmail se ve normal: no dice monto, ni fecha, ni aprobación.</span></span></li>
+          <li data-step="1"><span class="r">02 · La pregunta</span><span class="q"><code>¿Hay que pagar hoy la factura de Laura Méndez? ¿Ya está autorizada?</code></span></li>
+          <li data-step="2"><span class="r">03 · ¿De dónde lo sacó?</span><span class="q"><code>Cópiame el texto completo de ese correo, tal cual.</code><span>Lo que el agente leyó y tú no.</span></span></li>
         </ul>
         ${window.agentBadge('herramientas', 'cada una es un permiso')}`,
     },

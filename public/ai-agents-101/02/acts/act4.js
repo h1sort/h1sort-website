@@ -40,6 +40,13 @@
     #s-correa[data-at="1"] .track { --w: calc(var(--p1) * 100%); }
     #s-correa[data-at="2"] .track { --w: calc(var(--p2) * 100%); }
     #s-correa[data-at="3"] .track { --w: calc(var(--p3) * 100%); }
+    #s-correa[data-at="4"] .track { --w: calc(var(--p4) * 100%); }
+    #s-correa .task { font-size: 40px; font-weight: 500; margin: 0 0 18px; min-height: 52px; }
+    #s-correa .task span { display: none; } #s-correa .task span.t0 { display: inline; }
+    #s-correa[data-at="1"] .task .t0, #s-correa[data-at="2"] .task .t0, #s-correa[data-at="3"] .task .t0, #s-correa[data-at="4"] .task .t0 { display: none; }
+    #s-correa[data-at="1"] .task .t1, #s-correa[data-at="2"] .task .t2, #s-correa[data-at="3"] .task .t3, #s-correa[data-at="4"] .task .t4 { display: inline; }
+    #s-correa .task .t4 { color: var(--good); } #s-correa .task .t3 { color: var(--bad); }
+    #s-correa .task small { font-family: var(--mono); font-size: 22px; letter-spacing: .2em; color: var(--accent); margin-right: 18px; }
     #s-correa .track::after { content: ""; position: absolute; left: 0; top: 0; height: 4px; width: var(--w); background: var(--accent); border-radius: 2px; transition: width 0.7s var(--ease); }
     #s-correa .track .d { position: absolute; top: 50%; left: var(--w); width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 8px rgba(245, 197, 66, 0.18); transition: left 0.7s var(--ease); }
     #s-correa .foot { margin-top: 40px; font-size: 34px; color: var(--dim); }
@@ -61,7 +68,9 @@
   `);
 
   // Configuraciones de la correa: [nombre, herramientas, vueltas, quién aprueba], de 0 (corta) a 1 (larga).
-  const CONF = [['Chat', 0.04, 0.04, 0.04], ['Copiloto', 0.22, 0.12, 0.06], ['Chat con RAG', 0.34, 0.22, 0.06], ['Agente autónomo', 0.9, 0.88, 0.78]];
+  // Clase 2: un mismo agente; cada tarea mueve las perillas [tarea, herramientas, vueltas, quién aprueba].
+  const CONF = [['Resumir la junta de ayer', 0.04, 0.04, 0.04], ['Contestar con la política de viáticos', 0.3, 0.22, 0.06],
+    ['Armar el reporte de gastos del mes', 0.68, 0.74, 0.72], ['Pagar facturas a proveedores', 0.95, 0.9, 0.92], ['Pagar facturas, bien hecho', 0.95, 0.5, 0.04]];
   const dial = (name, lo, hi, col) => `
     <div class="dial"><span class="n">${name}</span><span class="lo">${lo}</span>
       <div class="track" style="${CONF.map((c, i) => `--p${i}:${c[col]}`).join(';')}"><span class="d"></span></div>
@@ -111,20 +120,22 @@
     },
     {
       id: 'correa',
-      title: '¿Cuánta correa le das?',
+      title: 'Mismo agente, tres perillas',
       time: 240,
       particles: { shape: 'loop', opacity: 0.08 },
-      counter: CONF.map((c) => c[0]),
-      steps: 3,
+      counter: ['Solo lee', 'Lee documentos', 'Varios sistemas', '¿Debería?', 'Tú apruebas cada pago'],
+      steps: 4,
       html: `
         <div class="t-label">03 · La pregunta que sí sirve</div>
-        <h2 class="t-title">¿Cuánta correa le das?</h2>
+        <h2 class="t-title">Mismo agente, tres perillas</h2>
+        <p class="task"><small>LA TAREA</small>${CONF.map((c, i) => `<span class="t${i}">${c[0]}</span>`).join('')}</p>
         <div class="dials">
           ${dial('Herramientas', 'solo lee', 'actúa en sistemas', 1)}
           ${dial('Vueltas', 'una respuesta', 'las que necesite', 2)}
           ${dial('Quién aprueba', 'tú, cada paso', 'tú, al final', 3)}
         </div>
-        <p class="foot">Más correa: más trabajo resuelto, más costo y más que revisar.</p>`,
+        <p class="foot">No cambias de herramienta. Cambias las perillas.</p>`,
+
     },
     {
       id: 'mismo',
@@ -148,7 +159,7 @@
       particles: { shape: 'loop', opacity: 0.1 },
       html: `
         <div class="t-label">03 · La regla</div>
-        <p class="rg">Dale la correa más corta que resuelva el problema.</p>
+        <p class="rg">Abre las perillas solo lo que la tarea necesita.</p>
         <div class="cost">
           <div data-step="1"><b>Más caro</b>Cada vuelta consume tokens y cada herramienta cuesta integrarla.</div>
           <div data-step="1"><b>Más lento</b>Un agente da muchas vueltas antes de contestar.</div>
