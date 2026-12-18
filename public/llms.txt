@@ -8,8 +8,8 @@ Highlights: FRED, a structured fraud-analysis agent in production at Santander M
 
 - [CV](https://h1sort.com/cv/): animated walk through 8+ years across the full data lifecycle
 - [CV as PDF](https://h1sort.com/cv.pdf): downloadable one-pager
-- [Talking](https://h1sort.com/talking/): public talks, live sessions, and threads on databases, OLAP vs OLTP, DuckDB, data science, and the modern data stack
-- [Teaching](https://h1sort.com/teaching/): Real-Time Data Processing, a 12-lesson hands-on course (OLTP, CDC, Kafka, stream processing, real-time OLAP, API)
+- [Talking](https://h1sort.com/talking/): 2026 talks, workshops and panels on AI agents in banking and the data stack (Snowflake World Tour CDMX, GBM AI Experience, CIDE, The Data Pub, Claude Community, LangChain meetup, Bourbaki panel), each linked to its slides, plus an archive on databases, DuckDB, data science and the modern data stack
+- [Teaching](https://h1sort.com/teaching/): Experto en IA Agéntica para Datos, a 12-session live program on Código Facilito (syllabus and session slides at /ai4data/); the free 3-class Curso IA para Datos; AI Agents 101 and agent workshops; Real-Time Data Processing, a 12-lesson hands-on course (OLTP, CDC, Kafka, stream processing, real-time OLAP, API)
 - [Tokenizer playground](https://h1sort.com/tokenizer/): interactive o200k_base tokenizer in the browser; edit text, UTF-8 bytes or token IDs and the other two update, with hover tracing and a step-by-step byte pair encoding view
 - [Writing](https://h1sort.com/writing/): blog and research write-ups (in progress)
 - [Devin Model Guide](https://h1sort.com/devin-model-guide/): an unlinked public field note on role-based model allowlists, escalation workflows, benchmark evidence, and dynamic ACU budgeting for Devin Desktop
