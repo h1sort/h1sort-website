@@ -1,12 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 
+// scene: the particle shape the field morphs into while the item is hovered or focused.
 const nav = [
-  { n: '01', title: 'Talking', href: '/talking/', desc: 'Public talks & live sessions, out loud and on record.' },
-  { n: '02', title: 'Writing', href: '/writing/', desc: 'Essays & field notes, and deeper research write-ups.' },
-  { n: '03', title: 'Teaching', href: '/teaching/', desc: 'Courses & workshops, taught from first principles.' },
-  { n: '04', title: 'CV', href: '/cv/', desc: 'Walk through 8+ years across the data lifecycle.' },
-  { n: '05', title: 'Contact', href: '/contact/', desc: 'Email, socials, and how to reach me.' },
+  { n: '01', title: 'Talking', scene: 'timeline', href: '/talking/', desc: 'Public talks & live sessions, out loud and on record.' },
+  { n: '02', title: 'Writing', scene: 'wave', href: '/writing/', desc: 'Essays & field notes, and deeper research write-ups.' },
+  { n: '03', title: 'Teaching', scene: 'grid', href: '/teaching/', desc: 'Courses & workshops, taught from first principles.' },
+  { n: '04', title: 'CV', scene: 'helix', href: '/cv/', desc: 'Walk through 8+ years across the data lifecycle.' },
+  { n: '05', title: 'Contact', scene: 'ring', href: '/contact/', desc: 'Email, socials, and how to reach me.' },
 ];
 ---
 
@@ -56,7 +57,7 @@ const nav = [
 
     <nav class="index" aria-label="Site sections">
       {nav.map((item, i) => (
-        <a class={`index-item reveal d${4 + i}`} href={item.href}>
+        <a class={`index-item reveal d${4 + i}`} href={item.href} data-swarm-hover={item.scene}>
           <span class="index-n">{item.n}</span>
           <span class="index-body">
             <span class="index-title">{item.title}</span>
@@ -89,7 +90,8 @@ const nav = [
       const b = document.documentElement.dataset.swarmBeat;
       if (!b || !nameEl || !idxEl) return;
       nameEl.textContent = label[b] ?? b;
-      idxEl.textContent = `${String(names.indexOf(b) + 1).padStart(2, '0')} / ${String(names.length).padStart(2, '0')}`;
+      const k = names.indexOf(b);
+      idxEl.textContent = k < 0 ? 'hover' : `${String(k + 1).padStart(2, '0')} / ${String(names.length).padStart(2, '0')}`;
     };
     new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-swarm-beat'] });
   }
@@ -810,9 +812,8 @@ const nav = [
   }
 
   .hero-name {
-    font-family: var(--font-serif);
-    letter-spacing: -0.045em !important;
-    font-weight: 500;
+    font-family: var(--font-display);
+    font-weight: 900;
     font-size: var(--display-large);
     line-height: 0.86;
     letter-spacing: -0.035em;
@@ -820,7 +821,7 @@ const nav = [
     font-variation-settings: "opsz" 144;
   }
   .hero-name .first, .hero-name .last { display: block; }
-  .hero-name .last { font-weight: 300; color: var(--muted); }
+  .hero-name .last { font-style: italic; font-weight: 400; }
 
   /* Mirrored Fraunces carries only opsz (9–144) and wght (100–900) — the
      SOFT/WONK axes are not in the subset, so animating them does nothing.

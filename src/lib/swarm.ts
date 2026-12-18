@@ -188,6 +188,12 @@ export class Field {
     return { x: (cx - this.view.ox) / this.view.s, y: (cy - this.view.oy) / this.view.s };
   }
 
+  setColors(c: { bg?: [number, number, number]; ink?: [number, number, number] }) {
+    if (c.bg) this.opts.bg = c.bg;
+    if (c.ink) this.opts.ink = c.ink;
+    this.clear();
+  }
+
   setRegion(r: Region) { this.opts.region = r; this.resize(); }
 
   resize() {

@@ -20,11 +20,16 @@
   --acid-soft: rgba(245, 197, 66, 0.22);
   --rule: rgba(12, 12, 12, 0.14);
   --card: rgba(255, 255, 255, 0.82);
+  --on-acid: #0c0c0c;          /* text on the yellow accent, in every theme */
+  --night: #0c0c0c;            /* surfaces that stay dark in every theme (CV FRED slide) */
+  --marker: var(--acid);
+  color-scheme: light;
 
   /* Typography: neo-grotesk display and body, mono labels */
   --font-serif: 'Helvetica Neue', Helvetica, Inter, Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
   --font-body: 'Helvetica Neue', Helvetica, Inter, Arial, sans-serif;
+  --font-display: 'Fraunces', 'Times New Roman', serif;  /* the name on the landing */
 
   /* Sizes (clamped — never fixed) */
   --page-padding: clamp(1.5rem, 4vw, 4rem);
@@ -37,6 +42,42 @@
   /* Motion */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Night: same system, inverted. Set before first paint by Base.astro (local time or the visitor's choice). */
+:root[data-theme="dark"] {
+  --bg: #0a0a0a;
+  --bg-warm: #161616;
+  --ink: #f2f2ef;
+  --ink-soft: #d9d9d5;
+  --muted: #a6a6a0;
+  --muted-soft: #6f6f6a;
+  --acid-deep: #f5c542;
+  --acid-soft: rgba(245, 197, 66, 0.16);
+  --rule: rgba(242, 242, 239, 0.18);
+  --card: rgba(16, 16, 16, 0.8);
+  --marker: rgba(245, 197, 66, 0.42);
+  color-scheme: dark;
+}
+
+/* Classic: the editorial acid theme the talk pages were given on the day. Talks keep it. */
+:root[data-theme="classic"] {
+  --bg: #f1ece1;
+  --bg-warm: #ede6d6;
+  --ink: #16140f;
+  --ink-soft: #2a261d;
+  --muted: #6f6a5e;
+  --muted-soft: #9a9385;
+  --acid: #c8ff3e;
+  --acid-deep: #a8e01f;
+  --acid-soft: rgba(200, 255, 62, 0.18);
+  --rule: rgba(22, 20, 15, 0.18);
+  --card: #ece5d7;
+  --on-acid: #16140f;
+  --night: #16140f;
+  --marker: #c8ff3e;
+  --font-serif: 'Fraunces', 'Times New Roman', serif;
+  --font-body: 'Work Sans', system-ui, sans-serif;
 }
 
 /* ================================================================
@@ -52,6 +93,7 @@ html {
 body {
   min-height: 100%;
   background: var(--bg);
+  transition: background-color 0.4s var(--ease), color 0.4s var(--ease);
   color: var(--ink);
   font-family: var(--font-body);
   line-height: 1.45;
@@ -62,7 +104,7 @@ body {
 
 a { color: inherit; text-decoration: none; }
 img, svg, canvas { display: block; max-width: 100%; }
-::selection { background: var(--acid); color: var(--ink); }
+::selection { background: var(--acid); color: var(--on-acid); }
 
 /* Paper grain overlay — fixed, sits above bg, below content */
 .grain {
@@ -86,7 +128,7 @@ img, svg, canvas { display: block; max-width: 100%; }
   font-size: var(--label-size);
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--ink);
+  color: var(--on-acid);
   background: var(--acid);
   border-radius: 999px;
   padding: clamp(0.35rem, 0.8vh, 0.55rem) clamp(0.8rem, 1.3vw, 1.1rem);
@@ -103,7 +145,7 @@ img, svg, canvas { display: block; max-width: 100%; }
 
 /* Marker = painted acid highlight under text */
 .marker {
-  background: linear-gradient(180deg, transparent 58%, var(--acid) 58%, var(--acid) 92%, transparent 92%);
+  background: linear-gradient(180deg, transparent 58%, var(--marker) 58%, var(--marker) 92%, transparent 92%);
   background-size: 0% 100%;
   background-repeat: no-repeat;
   padding: 0 0.08em;
@@ -187,7 +229,7 @@ html.js .reveal.is-visible { opacity: 1; transform: translateY(0); }
   cursor: pointer;
   transition: background 0.35s var(--ease), color 0.35s var(--ease), transform 0.35s var(--ease);
 }
-.btn:hover { background: var(--acid); border-color: var(--acid); transform: translateY(-2px); }
+.btn:hover { background: var(--acid); border-color: var(--acid); color: var(--on-acid); transform: translateY(-2px); }
 .btn .arrow { transition: transform 0.35s var(--ease); }
 .btn:hover .arrow { transform: translateX(4px); }
 
@@ -235,3 +277,19 @@ html.js .reveal.is-visible { opacity: 1; transform: translateY(0); }
   html.js .reveal { opacity: 1; transform: none; transition: none; }
   html.js .marker { background-size: 100% 100%; transition: none; }
 }
+
+:root[data-theme="classic"] .btn, :root[data-theme="classic"] .acid-label { border-radius: 0; }
+:root[data-theme="classic"] body { font-feature-settings: "ss01", "ss02"; }
+
+/* Day / night switch (Base.astro) */
+.theme-toggle {
+  position: fixed; right: clamp(0.6rem, 1.6vw, 1.2rem); bottom: clamp(4.6rem, 10vh, 6.4rem); z-index: 60;
+  width: 2.4rem; height: 2.4rem; display: grid; place-items: center;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 50%;
+  cursor: pointer; backdrop-filter: blur(6px);
+  transition: border-color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+.theme-toggle:hover { border-color: var(--ink); transform: rotate(-20deg); }
+.theme-toggle .theme-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.theme-toggle .dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--acid); }
+:root[data-theme="dark"] .theme-toggle .dot { background: transparent; box-shadow: inset -0.3rem -0.12rem 0 0 var(--acid); } /* moon */

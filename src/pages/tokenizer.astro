@@ -773,9 +773,9 @@ const notes = [
   .backdrop :global(.tk.split) { background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--ink) 22%, transparent) 4px 6px); }
   .backdrop :global(.tk.unknown) { background-color: transparent; text-decoration: line-through; color: var(--muted); }
   .page-content.no-colors .backdrop :global(.tk:not(.hl)) { background-color: transparent; background-image: none; }
-  .backdrop :global(.tk.hl) { background-color: var(--ink); color: var(--acid); outline: 1px solid var(--ink); }
+  .backdrop :global(.tk.hl) { background-color: var(--ink); color: var(--bg); outline: 1px solid var(--ink); }
   .backdrop :global(.tk.hl.split) { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(200, 255, 62, 0.3) 4px 6px); }
-  .backdrop :global(.hl-char) { background-color: var(--acid); color: var(--ink); border-radius: 2px; }
+  .backdrop :global(.hl-char) { background-color: var(--acid); color: var(--on-acid); border-radius: 2px; }
   .backdrop :global(.hl-byte) { outline: 2px solid var(--acid-deep); outline-offset: 1px; }
   .backdrop :global(.inv) { text-decoration: underline wavy var(--muted); }
   .backdrop :global(.bad) { color: var(--muted); text-decoration: line-through; }
@@ -815,7 +815,7 @@ const notes = [
     background: var(--bg-warm); border: 1px solid transparent; padding: 0.3rem 0.5rem; cursor: pointer; color: var(--ink);
   }
   .chunks :global(.cchip:hover) { border-color: var(--rule); }
-  .chunks :global(.cchip.on) { background: var(--ink); color: var(--acid); }
+  .chunks :global(.cchip.on) { background: var(--ink); color: var(--bg); }
   .stage {
     display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem 0.25rem;
     padding: 1.1rem; border: 1px solid var(--rule); background: var(--card); min-height: 6.5rem;
@@ -826,8 +826,8 @@ const notes = [
     border: 1px solid var(--ink); background: var(--bg); padding: 0.45rem 0.6rem; min-width: 3rem;
   }
   .stage :global(.part.next) { border-style: dashed; background: var(--acid-soft); }
-  .stage :global(.part.new) { background: var(--acid); animation: pop 0.35s var(--ease-expo); }
-  .stage :global(.part.final) { background: var(--ink); color: var(--acid); }
+  .stage :global(.part.new) { color: var(--on-acid); background: var(--acid); animation: pop 0.35s var(--ease-expo); }
+  .stage :global(.part.final) { background: var(--ink); color: var(--bg); }
   .stage :global(.part.final .p-hex), .stage :global(.part.final .p-id) { color: var(--bg-warm); }
   .stage :global(.p-glyph) { font-family: var(--font-mono); font-size: clamp(1rem, 1.8vw, 1.35rem); white-space: pre; }
   .stage :global(.p-hex) { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); }

@@ -7,14 +7,32 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cv = await readFile(join(root, 'src/data/cv.md'), 'utf8');
+// Same data the /talking/ and /teaching/ pages render, so the assistant never drifts from them.
+const { recent, archive } = await import('../src/data/talks.mjs');
+const { program, intro, workshops, tools, rtdp } = await import('../src/data/teaching.mjs');
+const url = (h) => (h.startsWith('/') ? `https://h1sort.com${h}` : h);
+const talksMd = recent.map((t) =>
+  `- **${t.title}** (${t.date} 2026 · ${t.kind} · in ${t.lang === 'ES' ? 'Spanish' : 'English'}) at ${t.event}. ${t.desc}` +
+  (t.links.length ? ` Slides: ${t.links.map((l) => (l.label === "Slides" ? url(l.href) : `${l.label} ${url(l.href)}`)).join(", ")}.` : " No public deck."),
+).join('\n');
+const archiveMd = archive.map((t) => `- **${t.title}** (${t.meta}). ${t.desc} ${url(t.href)}`).join('\n');
+const teachingMd = [
+  `- **${program.title}** (${program.eyebrow}). ${program.desc} Syllabus: ${url(program.syllabus)}. Session slides: ${program.sessions.map((x) => `${x.n} "${x.title}" ${url(x.href)}`).join('; ')}.`,
+  `- **${intro.title}** (${intro.eyebrow}). ${intro.desc}`,
+  ...workshops.map((w) => `- **${w.title}** (${w.meta}). ${w.desc} ${w.links.map((l) => `${l.label}: ${url(l.href)}`).join(', ')}.`),
+  ...tools.map((t) => `- **${t.title}** (${t.meta}). ${t.desc} ${url(t.href)}`),
+  `- **Real-Time Data Processing** (earlier course, 12 lessons, 3h each, 1:2 theory to hands-on): OLTP, CDC, Kafka, stream processing, real-time OLAP, API. Stack: ${rtdp.stack.join(', ')}. Repo: ${rtdp.repo}`,
+].join('\n');
 
 const context = `# h1sort.com — site knowledge
 
 ## Site map
-- / — landing (animated sorting-algorithm hero)
+- / — landing (particle field that loops through scenes)
+- /talking/ — all talks, workshops and panels, with slides
+- /teaching/ — courses, classes, workshops and tools
+- /tokenizer/ — interactive tokenizer playground (o200k_base, in the browser)
 - /cv/ — animated CV slide deck; PDF download at /cv.pdf
 - /writing/ — writing hub (blog + research write-ups; first posts coming soon)
-- /teaching/ — Real-Time Data Processing course + AI-enablement workshops
 - /contact/ — all contact channels
 
 ## Contact
@@ -24,13 +42,14 @@ const context = `# h1sort.com — site knowledge
 - X: x.com/h1sort
 - Location: Mexico City, Mexico
 
+## Talks, workshops and panels (2026, newest first)
+${talksMd}
+
+## Earlier talks and sessions
+${archiveMd}
+
 ## Teaching
-Real-Time Data Processing — a 12-lesson hands-on course (3h per lesson, 1:2
-theory-to-hands-on) from a single Postgres node to a full streaming pipeline:
-OLTP → CDC → Kafka → stream processing → real-time OLAP → API.
-Stack: PostgreSQL, CockroachDB, DuckDB, Apache Kafka, PySpark, Apache Flink,
-ClickHouse, FastAPI, Schema Registry, Grafana.
-Repo: github.com/h1sort/real-time-data-processing-class
+${teachingMd}
 
 ## Curriculum Vitae (full)
 ${cv}
