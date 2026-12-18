@@ -74,11 +74,11 @@ Useful angles: volume over time (`strftime('%Y-%m-%d', created_at)` group-bys), 
 ## Information architecture
 
 ```
-/  ├── /talking            public talks, live sessions & threads
+/  ├── /talking            2026 talks, workshops & panels + archive
    ├── /writing            hub → /blog + /research
    │     ├── /blog         placeholder (markdown blog planned)
    │     └── /research     placeholder (matmul + systems)
-   ├── /teaching           Real-Time Data Processing course
+   ├── /teaching           Código Facilito program + free course, workshops, tools, Real-Time Data Processing
    ├── /cv                 (renders <CvDeck/>)
    ├── /contact
    ├── /polls              private control room + public voter view
@@ -113,9 +113,9 @@ Page-scoped styles go in the page's own `<style>` block. Reuse tokens; don't har
 | Content | File · array |
 |---|---|
 | Landing nav | `src/pages/index.astro` · `nav` |
-| Talks | `src/pages/talking.astro` · `talks` |
+| Talks | `src/pages/talking.astro` · `recent` (2026 stage, newest first, `href` to the deck on this site or `null`) and `archive` (earlier talks) |
 | CV slides | `src/components/CvDeck.astro` · `disciplines`, `santanderCards`, `fredFacts`, `accenture`, `stack`, `contact` |
-| Teaching | `src/pages/teaching.astro` · `pipeline`, `stack`, `stats`, `repo` |
+| Teaching | `src/pages/teaching.astro` · `program` (Código Facilito Experto en IA Agéntica para Datos, session decks under `/ai4data/NN/`), `intro` (free Curso IA para Datos), `workshops`, `tools`, `rtdp` (Real-Time Data Processing) |
 | Contact | `src/pages/contact.astro` · `channels` |
 | Polls | `src/pages/polls.astro` + `worker/index.ts` + `src/lib/poll-limits.ts` (`MAX_POLL_OPTIONS`) + `migrations/0002_poll_tables.sql` + `migrations/0003_poll_auth_rate_limits.sql` + `0010` / `0011` |
 | AI Tank | `src/pages/ai-tank/*` + `src/lib/tank.ts` + `src/styles/tank.css` + `src/components/TankOcean.astro` + `worker/tank.ts` + `migrations/0006_ai_tank.sql` + `migrations/0007_ai_tank_passphrases.sql`. Events, rubric, projects and judges are data in D1, edited from `/ai-tank/admin/`; the seeded rubric (AI TANK 2026) is `DEFAULT_RUBRIC` and the passphrase word list is `PASSPHRASE_WORDS`, both in `worker/tank.ts` |
