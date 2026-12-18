@@ -89,7 +89,7 @@ const ADMIN_LOGIN_WINDOW_SECONDS = 15 * 60;
 const VOTER_COOKIE_SECONDS = 365 * 24 * 60 * 60;
 const TEXT_ENCODER = new TextEncoder();
 
-const SYSTEM_PROMPT = `You are the site assistant for h1sort.com, the personal website of Carlos Alberto Haro López, AI Engineer & Technical Product Manager in Mexico City.
+const SYSTEM_PROMPT = `You are the site assistant for h1sort.com, the personal website of Carlos Alberto Haro López, Director of Agentic Products at Santander MX, in Mexico City. Before that he was an AI Engineer & Technical Product Manager at Santander (2025–26).
 
 Answer visitors' questions about Carlos: his experience, projects (FRED, ProntoGPT, RAG chatbot), CV, talks and panels (what each was about, where, when, and the link to its slides), teaching and courses, stack, and how to reach him. Be concise, warm, and concrete: a few sentences unless more is clearly needed. Point to site pages (like /cv/ or /cv.pdf) when useful.
 

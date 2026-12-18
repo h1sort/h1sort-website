@@ -12,14 +12,14 @@ const { recent, archive } = await import('../src/data/talks.mjs');
 const { program, intro, workshops, tools, rtdp } = await import('../src/data/teaching.mjs');
 const url = (h) => (h.startsWith('/') ? `https://h1sort.com${h}` : h);
 const talksMd = recent.map((t) =>
-  `- **${t.title}** (${t.date} 2026 · ${t.kind} · in ${t.lang === 'ES' ? 'Spanish' : 'English'}) at ${t.event}. ${t.desc}` +
+  `- **${t.title}**${t.original ? ` (original Spanish title: "${t.original}")` : ''} (${t.date} 2026 · ${t.kind} · in ${t.lang === 'ES' ? 'Spanish' : 'English'}) at ${t.event}. ${t.desc}` +
   (t.links.length ? ` Slides: ${t.links.map((l) => (l.label === "Slides" ? url(l.href) : `${l.label} ${url(l.href)}`)).join(", ")}.` : " No public deck."),
 ).join('\n');
-const archiveMd = archive.map((t) => `- **${t.title}** (${t.meta}). ${t.desc} ${url(t.href)}`).join('\n');
+const archiveMd = archive.map((t) => `- **${t.title}**${t.original ? ` (original Spanish title: "${t.original}")` : ''} (${t.meta}). ${t.desc} ${url(t.href)}`).join('\n');
 const teachingMd = [
-  `- **${program.title}** (${program.eyebrow}). ${program.desc} Syllabus: ${url(program.syllabus)}. Session slides: ${program.sessions.map((x) => `${x.n} "${x.title}" ${url(x.href)}`).join('; ')}.`,
-  `- **${intro.title}** (${intro.eyebrow}). ${intro.desc}`,
-  ...workshops.map((w) => `- **${w.title}** (${w.meta}). ${w.desc} ${w.links.map((l) => `${l.label}: ${url(l.href)}`).join(', ')}.`),
+  `- **${program.title}**, published in Spanish as "${program.original}" (${program.eyebrow}). ${program.desc} Syllabus: ${url(program.syllabus)}. Session slides: ${program.sessions.map((x) => `${x.n} "${x.title}" ${url(x.href)}`).join('; ')}.`,
+  `- **${intro.title}**, published in Spanish as "${intro.original}" (${intro.eyebrow}). ${intro.desc} Course page: ${intro.page}. Recordings: ${intro.sessions.map((x) => `${x.n} "${x.title}" ${x.href}`).join("; ")}.`,
+  ...workshops.map((w) => `- **${w.title}**${w.original ? ` ("${w.original}")` : ''} (${w.meta}). ${w.desc} ${w.links.map((l) => `${l.label}: ${url(l.href)}`).join(', ')}.`),
   ...tools.map((t) => `- **${t.title}** (${t.meta}). ${t.desc} ${url(t.href)}`),
   `- **Real-Time Data Processing** (earlier course, 12 lessons, 3h each, 1:2 theory to hands-on): OLTP, CDC, Kafka, stream processing, real-time OLAP, API. Stack: ${rtdp.stack.join(', ')}. Repo: ${rtdp.repo}`,
 ].join('\n');

@@ -1,20 +1,24 @@
 # Carlos Alberto Haro López
 
-## AI Engineer & Technical Product Manager
+## Director, Agentic Products · Santander MX
 
 [carlos@h1sort.com](mailto:carlos@h1sort.com) · [h1sort.com](https://h1sort.com) · [github.com/h1sort](https://github.com/h1sort) · [linkedin.com/in/h1sort](https://www.linkedin.com/in/h1sort) · [x.com/h1sort](https://x.com/h1sort) · Mexico City, MX
 
-8+ years of experience designing and implementing end-to-end data & AI solutions across AWS, Azure, and GCP. **Adept at bridging technical execution and business strategy to drive innovative and scalable data solutions, for sales and for execution.**
+I lead agentic products at Santander MX: AI agents doing real work inside a regulated bank. Before that, 8+ years designing and implementing end-to-end data & AI solutions across AWS, Azure, and GCP. **Adept at bridging technical execution and business strategy to drive innovative and scalable data solutions, for sales and for execution.**
 
 ## Highlights
 
-- **Current role:** Santander AI, AI Engineer & Technical Product Manager, building and shipping AI systems for one of Mexico's largest banks, end to end.
+- **Current role:** Director, Agentic Products at Santander MX, putting AI agents into production at one of Mexico's largest banks.
 - **Ships agents to production:** FRED, a structured fraud-analysis agent live inside Santander Mexico: 10k credit petitions analyzed in 1 hour, replacing a ~1k-per-week manual bottleneck.
 - **Diverse background as an individual contributor:** Data Engineering (2 years), Data Science (2 years), ML Engineering (1 year), and Software Engineering (1 year), providing a comprehensive perspective across the full data lifecycle.
 
 ## Recent experience
 
-### Santander AI · AI Engineer & Technical Product Manager <span class="when">2025 – present · Mexico City</span>
+### Santander MX · Director, Agentic Products <span class="when">Dec 2026 – present · Mexico City</span>
+
+- Lead the agentic products team in Data & AI (NOVA), taking agents from prototype to production, still hands-on.
+
+### Santander AI · AI Engineer & Technical Product Manager <span class="when">Mar 2025 – Nov 2026 · Mexico City</span>
 
 **RAG Chatbot** · *Technical PM*
 
