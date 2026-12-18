@@ -71,6 +71,14 @@ export const recent = [
 // Earlier talks, links mostly to recordings and threads.
 export const archive = [
   {
+    title: 'Let’s talk about AI for data teams',
+    original: 'Hablemos de Inteligencia Artificial para el área de Datos con Carlos Haro',
+    meta: 'Interview · Código Facilito · in Spanish',
+    desc: 'A conversation with Código Facilito on how AI is changing data work and what data professionals should learn next.',
+    href: 'https://www.youtube.com/watch?v=akp0IsIR2i8',
+    cta: 'Watch',
+  },
+  {
     title: 'Modern Data Stack',
     meta: 'Talk · The DataPub',
     desc: 'An attempt to demystify the word “modern” by going through the historical cycles of technology used in analytics and data engineering.',

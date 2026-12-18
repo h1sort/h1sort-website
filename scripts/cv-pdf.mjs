@@ -54,15 +54,20 @@ if (!chrome) {
 const md = await readFile(SRC, 'utf8');
 const body = marked.parse(md, { gfm: true });
 
+// The site's self-hosted fonts (src/styles/fonts.css), pointed at public/fonts on disk, so the
+// PDF never depends on reaching Google Fonts (CI and sandboxes often can't). The page is
+// opened as file://, which may load file:// fonts.
+const fontFaces = (await readFile(join(root, 'src/styles/fonts.css'), 'utf8'))
+  .replaceAll('url(/fonts/', `url(file://${join(root, 'public/fonts')}/`)
+  .replaceAll('font-display: swap', 'font-display: block');
+
 // Editorial Acid tokens, mirrored from src/styles/global.css for print.
 const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,300;1,9..144,400&family=IBM+Plex+Mono:wght@400;500;600&family=Work+Sans:wght@300;400;500;600&display=block" rel="stylesheet">
 <style>
+${fontFaces}
   :root {
     --bg: #f1ece1; --ink: #16140f; --muted: #6f6a5e;
     --acid: #c8ff3e; --acid-deep: #7ea617; --rule: rgba(22, 20, 15, 0.18);

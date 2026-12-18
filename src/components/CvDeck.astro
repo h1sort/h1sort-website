@@ -7,7 +7,8 @@ const disciplines = [
   { y: '2y', name: 'Data Science', sub: 'Modeling, ML, analytics' },
   { y: '1y', name: 'ML Engineering', sub: 'MLOps, deployment, monitoring' },
   { y: '1y', name: 'Software Engineering', sub: 'Fullstack, APIs, dev practices' },
-  { y: 'Now', name: 'AI Engineering + PM', sub: 'Agents, RAG, product strategy' },
+  { y: '2y', name: 'AI Engineering + PM', sub: 'Agents, RAG, product strategy' },
+  { y: 'Now', name: 'Agentic Products', sub: 'Director · leading the team, still coding' },
 ];
 
 const santanderCards = [
@@ -18,12 +19,12 @@ const santanderCards = [
   },
   {
     title: 'AI Teaching',
-    role: 'AI Engineer · Now',
+    role: 'AI Engineer · 2025–26',
     body: 'Taught 300+ employees across 6 bank areas on agent harnesses. Built internal AI tooling now used by 50+ engineers.',
   },
   {
     title: 'Knowledge Base MVP',
-    role: 'AI Engineer · Now',
+    role: 'AI Engineer · 2025–26',
     body: 'Agent over a knowledge base with two tools: structured SQL + unstructured OCR RAG. Being deployed to production AWS as KB v0.1.',
   },
 ];
@@ -95,8 +96,8 @@ const contact = [
       <h1 class="title-name reveal d2">Carlos <span class="ital">Haro</span></h1>
       <div class="title-rule reveal d3"></div>
       <p class="title-tagline reveal d4">
-        <em>AI Engineer</em> and Technical <em>Product Manager</em>.
-        Eight years bridging technical execution and business strategy across AWS, Azure &amp; GCP.
+        I lead <em>agentic products</em> at <em>Santander MX</em>: AI agents doing real work inside a regulated bank.
+        Before that, eight years building data and AI systems across AWS, Azure &amp; GCP.
       </p>
       <div class="title-roles reveal d5">
         <span>Engineer</span><i></i><span>Architect</span><i></i><span>Builder</span>
@@ -134,16 +135,16 @@ const contact = [
     <div class="inner stack-v">
       <div class="row-top reveal d1">
         <div>
-          <h2 class="company">Santander AI</h2>
+          <h2 class="company">Santander MX</h2>
           <span class="company-sub">2025 – Present · Mexico City</span>
         </div>
         <span class="pill pill-live">Current</span>
       </div>
       <div class="hr reveal d2"></div>
-      <h3 class="role-title reveal d2">AI Engineer &amp; Technical Product Manager</h3>
+      <h3 class="role-title reveal d2">Director, Agentic Products <span class="role-prev">· AI Engineer &amp; Technical PM, 2025–26</span></h3>
       <p class="lede reveal d3">
-        From RAG product management to hands-on AI engineering: building and shipping
-        AI systems for one of Mexico's largest banks, end to end.
+        From RAG product management to hands-on AI engineering, and now leading agentic products:
+        building and shipping AI systems for one of Mexico's largest banks, end to end.
       </p>
       <div class="cards reveal d4">
         {santanderCards.map((c) => (
@@ -503,6 +504,7 @@ const contact = [
     :root { --display-large: clamp(2.2rem, 8vw, 5rem); }
     .inner { padding-top: clamp(3rem, 6vh, 4rem); padding-bottom: clamp(3rem, 6vh, 4rem); }
   }
+  .role-prev { font-family: var(--font-mono); font-size: 0.45em; letter-spacing: 0.08em; color: var(--muted); font-weight: 400; white-space: nowrap; }
 </style>
 
 <script>

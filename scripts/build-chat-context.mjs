@@ -15,7 +15,7 @@ const talksMd = recent.map((t) =>
   `- **${t.title}**${t.original ? ` (original Spanish title: "${t.original}")` : ''} (${t.date} 2026 · ${t.kind} · in ${t.lang === 'ES' ? 'Spanish' : 'English'}) at ${t.event}. ${t.desc}` +
   (t.links.length ? ` Slides: ${t.links.map((l) => (l.label === "Slides" ? url(l.href) : `${l.label} ${url(l.href)}`)).join(", ")}.` : " No public deck."),
 ).join('\n');
-const archiveMd = archive.map((t) => `- **${t.title}** (${t.meta}). ${t.desc} ${url(t.href)}`).join('\n');
+const archiveMd = archive.map((t) => `- **${t.title}**${t.original ? ` (original Spanish title: "${t.original}")` : ''} (${t.meta}). ${t.desc} ${url(t.href)}`).join('\n');
 const teachingMd = [
   `- **${program.title}**, published in Spanish as "${program.original}" (${program.eyebrow}). ${program.desc} Syllabus: ${url(program.syllabus)}. Session slides: ${program.sessions.map((x) => `${x.n} "${x.title}" ${url(x.href)}`).join('; ')}.`,
   `- **${intro.title}**, published in Spanish as "${intro.original}" (${intro.eyebrow}). ${intro.desc} Course page: ${intro.page}. Recordings: ${intro.sessions.map((x) => `${x.n} "${x.title}" ${x.href}`).join("; ")}.`,

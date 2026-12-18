@@ -61,6 +61,7 @@ import { recent, archive } from '../data/talks.mjs';
                 </h3>
                 <span class="talk-meta">{t.meta}</span>
               </div>
+              {t.original && <span class="st-orig">Original title: “{t.original}”</span>}
               <p class="talk-desc">{t.desc}</p>
             </div>
             <a class="talk-cta" href={t.href} target="_blank" rel="noopener noreferrer">
