@@ -1,63 +1,71 @@
 ---
 import Base from '../layouts/Base.astro';
 
-// 2026 stage: newest first. href is internal (slides on this site) or null when no public deck.
+// 2026 stage: newest first. links point at decks on this site; an empty list shows "No public deck".
 const recent = [
   {
     date: '20 Nov', title: 'Hechos estilizados del mundo de la IA',
     event: 'Panel de expertos Bourbaki · 3er Congreso Nacional de Ciencia de Datos',
     kind: 'Panel', lang: 'ES',
     desc: 'Six regularities about generative AI adoption, jobs and work, for a panel on the job market before and after OpenAI.',
-    href: '/udlap/',
+    links: [{ label: 'Slides', href: '/udlap/' }],
   },
   {
     date: '11 Nov', title: 'What We Talk About When We Talk About Agentic Banking',
     event: 'Taller IA y Fintech en acción · Diplomado Fintech, CIDE',
     kind: 'Workshop', lang: 'ES',
     desc: 'Six concepts for discussing AI agents in financial services, worked through one flagged SPEI transfer, for a room that included lawyers and regulators.',
-    href: '/cide/',
+    links: [{ label: 'Slides', href: '/cide/' }],
   },
   {
     date: '21 Oct', title: 'Post-AI Data Stack',
     event: 'The Data Pub',
     kind: 'Talk', lang: 'ES',
     desc: 'What changed in the data stack in the GPT era. A sequel to my Modern Data Stack talk at the same venue three years earlier.',
-    href: '/datapub/',
+    links: [{ label: 'Slides', href: '/datapub/' }],
   },
   {
     date: '19 Oct', title: 'Tool use sin abstracciones',
     event: 'Claude Community CDMX',
     kind: 'Workshop', lang: 'ES',
     desc: 'A 40-minute hands-on workshop for engineers: write the agent loop on the Claude API without a framework, break it four ways (an orphaned tool call, max_tokens truncation, a parallel call that times out, a valid but dangerous SQL query) and fix each one in code.',
-    href: '/claude4aieng/',
+    links: [{ label: 'Slides', href: '/claude4aieng/' }],
   },
   {
     date: '13 Oct', title: 'El futuro de los servicios financieros',
     event: 'Snowflake World Tour Ciudad de México',
     kind: 'Talk', lang: 'ES',
     desc: 'Agents with industry context and connectivity for financial services, with a live failure demo, semantic layers and evals that run like CI.',
-    href: '/snowflake/',
+    links: [{ label: 'Slides', href: '/snowflake/diapositivas.pdf' }, { label: 'La máquina', href: '/snowflake/maquina/' }],
+    page: '/snowflake/',
   },
   {
     date: 'Oct', title: 'AI en la banca: el hoy y el mañana',
     event: 'GBM AI Experience · AI & Finance',
     kind: 'Talk', lang: 'ES',
     desc: 'Where AI in banking stands today and where it is heading, for a mixed finance and data audience.',
-    href: '/gbm-ai/',
+    links: [{ label: 'Slides', href: '/gbm-ai/' }],
   },
   {
     date: 'Sep', title: 'Investigating fraud with an agent harness',
     event: 'Claude for Finance · Claude Community, hosted by Santander',
     kind: 'Talk', lang: 'ES',
     desc: 'A zoom-in on the fraud agent from Fantastic Agents: one investigation traced through the harness, opened by asking the room whether to stop a 148,000 peso transfer.',
-    href: null,
+    links: [],
   },
   {
     date: 'Aug', title: 'Fantastic Agents and Where to Find Them',
     event: 'LangChain meetup',
     kind: 'Talk', lang: 'EN',
     desc: 'An illustrated field guide to agents in production: harness design for three banking use cases (know, do, decide) in a regulated environment.',
-    href: '/slides/fantastic-agents/',
+    links: [{ label: 'Slides', href: '/slides/fantastic-agents/' }],
+  },
+  {
+    date: 'Jun', title: 'De 0 a N: Deep Learning en producción',
+    event: 'Diplomado en IA · Universidad Autónoma de Querétaro, visit to Santander Querétaro',
+    kind: 'Talk', lang: 'ES',
+    desc: 'Training a model is the easy part. From notebook to production in 30 minutes: a transaction categorizer trained, deployed on AWS, exposed to an agent as a tool over MCP, and checked with evals.',
+    links: [],
   },
 ];
 
@@ -183,13 +191,15 @@ const archive = [
             <span class="st-date">{t.date}</span>
             <div class="st-body">
               <div class="st-tags"><span class="tag-kind">{t.kind}</span><span class="tag-lang">{t.lang}</span></div>
-              <h3 class="st-title">{t.href ? <a href={t.href}>{t.title}</a> : t.title}</h3>
+              <h3 class="st-title">{t.links.length ? <a href={t.page ?? t.links[0].href}>{t.title}</a> : t.title}</h3>
               <span class="st-event">{t.event}</span>
               <p class="talk-desc">{t.desc}</p>
             </div>
-            {t.href
-              ? <a class="talk-cta" href={t.href}>Slides <span class="talk-arrow">→</span></a>
-              : <span class="talk-cta muted">No public deck</span>}
+            <div class="st-links">
+              {t.links.length
+                ? t.links.map((l) => <a class="talk-cta" href={l.href}>{l.label} <span class="talk-arrow">→</span></a>)
+                : <span class="talk-cta muted">No public deck</span>}
+            </div>
           </li>
         ))}
       </ol>
@@ -290,6 +300,7 @@ const archive = [
   .st:hover .st-title a { background-size: 100% 100%; }
   .st-event { font-family: var(--font-mono); font-size: clamp(0.72rem, 0.95vw, 0.82rem); color: var(--ink-soft); letter-spacing: 0.02em; }
   .muted { color: var(--muted); }
+  .st-links { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
   .cross { margin-top: clamp(1.6rem, 3.5vh, 2.4rem); font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.08em; color: var(--muted); }
 
   .talks {
@@ -364,6 +375,7 @@ const archive = [
 
   @media (max-width: 720px) {
     .st { grid-template-columns: 1fr; gap: 0.5rem; }
+    .st-links { flex-direction: row; align-items: flex-start; gap: 1.2rem; }
     .talk { flex-wrap: wrap; }
     .talk-n { flex-basis: 100%; }
     .talk-cta { margin-left: 0; }
