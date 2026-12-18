@@ -35,6 +35,7 @@ const notes = [
 ---
 
 <Base
+  swarm="river"
   title="Tokenizer · Carlos Alberto Haro"
   description="An interactive tokenizer playground: type text, UTF-8 bytes or token IDs and watch the other two update, then step through byte pair encoding merge by merge. Runs o200k_base in your browser."
   path="/tokenizer"
@@ -691,26 +692,24 @@ const notes = [
     display: flex;
     flex-direction: column;
     padding: clamp(4.5rem, 9vh, 6.5rem) var(--page-padding);
-    background:
-      radial-gradient(circle at 92% 4%, rgba(200, 255, 62, 0.18) 0%, transparent 40%),
-      var(--bg);
+    background: transparent;
   }
   .brand { display: inline-flex; align-items: center; gap: 0.6em; }
   .brand-mark { width: 1.6em; height: 1em; fill: var(--ink); }
-  .ital { font-style: italic; font-weight: 400; }
+  .ital { font-style: normal; font-weight: inherit; color: var(--acid-deep); }
   .muted { color: var(--muted); }
   .small { font-size: 0.6em; }
   .mono { font-family: var(--font-mono); }
 
   .page-content { position: relative; z-index: 2; max-width: 1100px; width: 100%; margin: 0 auto; }
   .page-title {
-    font-family: var(--font-serif); font-weight: 900;
+    font-family: var(--font-serif); font-weight: 500;
     font-size: clamp(2rem, 6vw, 4.5rem); line-height: 0.94; letter-spacing: -0.03em;
     margin: clamp(1rem, 2.5vh, 1.6rem) 0 clamp(0.8rem, 2vh, 1.2rem);
     font-variation-settings: "opsz" 144; max-width: 16ch;
   }
   .page-lede {
-    font-family: var(--font-serif); font-style: italic; font-weight: 300;
+    font-family: var(--font-serif); font-style: normal; font-weight: 400;
     font-size: var(--tagline-size); line-height: 1.5; color: var(--muted); max-width: 62ch;
   }
 
@@ -731,12 +730,12 @@ const notes = [
   /* Stats */
   .statbar { display: flex; flex-wrap: wrap; gap: 0.6rem clamp(1.2rem, 3.5vw, 2.6rem); margin-top: 1rem; padding: 0.8rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
   .stat { display: flex; flex-direction: column; gap: 0.1rem; }
-  .stat-n { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.4rem, 3vw, 2.2rem); line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat-n { font-family: var(--font-serif); font-weight: 500; font-size: clamp(1.4rem, 3vw, 2.2rem); line-height: 1; font-variant-numeric: tabular-nums; }
   .stat-l { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 
   /* Panels */
   .panels { display: flex; flex-direction: column; gap: 0.9rem; margin-top: 1.2rem; }
-  .panel { border: 1px solid var(--rule); background: rgba(236, 229, 215, 0.55); }
+  .panel { border: 1px solid var(--rule); background: var(--card); }
   .panel:focus-within { border-color: var(--ink); }
   .panel-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.2rem 0.7rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--rule); }
   .panel-n { font-family: var(--font-mono); font-size: var(--label-size); color: var(--acid-deep); letter-spacing: 0.1em; }
@@ -774,9 +773,9 @@ const notes = [
   .backdrop :global(.tk.split) { background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--ink) 22%, transparent) 4px 6px); }
   .backdrop :global(.tk.unknown) { background-color: transparent; text-decoration: line-through; color: var(--muted); }
   .page-content.no-colors .backdrop :global(.tk:not(.hl)) { background-color: transparent; background-image: none; }
-  .backdrop :global(.tk.hl) { background-color: var(--ink); color: var(--acid); outline: 1px solid var(--ink); }
+  .backdrop :global(.tk.hl) { background-color: var(--ink); color: var(--bg); outline: 1px solid var(--ink); }
   .backdrop :global(.tk.hl.split) { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(200, 255, 62, 0.3) 4px 6px); }
-  .backdrop :global(.hl-char) { background-color: var(--acid); color: var(--ink); border-radius: 2px; }
+  .backdrop :global(.hl-char) { background-color: var(--acid); color: var(--on-acid); border-radius: 2px; }
   .backdrop :global(.hl-byte) { outline: 2px solid var(--acid-deep); outline-offset: 1px; }
   .backdrop :global(.inv) { text-decoration: underline wavy var(--muted); }
   .backdrop :global(.bad) { color: var(--muted); text-decoration: line-through; }
@@ -790,6 +789,7 @@ const notes = [
     display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.6rem 1.4rem; align-items: start;
     background: var(--bg); border: 1px solid var(--ink); padding: 0.8rem 1rem;
     box-shadow: 0 10px 30px -18px rgba(22, 20, 15, 0.6);
+    border-radius: 18px;
   }
   .pinned .inspector { border-color: var(--acid-deep); box-shadow: 0 0 0 2px var(--acid), 0 10px 30px -18px rgba(22, 20, 15, 0.6); }
   .insp-card :global(.insp-label) { display: block; font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.25rem; }
@@ -806,7 +806,7 @@ const notes = [
 
   /* Merges */
   .merges { margin-top: clamp(2.4rem, 6vh, 4rem); }
-  .sec-title { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.5rem, 3.4vw, 2.6rem); letter-spacing: -0.025em; line-height: 1; margin: 0.8rem 0 0.6rem; }
+  .sec-title { font-family: var(--font-serif); font-weight: 500; font-size: clamp(1.5rem, 3.4vw, 2.6rem); letter-spacing: -0.025em; line-height: 1; margin: 0.8rem 0 0.6rem; }
   .sec-lede { font-size: var(--body-size); color: var(--muted); line-height: 1.6; max-width: 72ch; }
   .sec-lede strong { color: var(--ink); font-weight: 600; }
   .chunks { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.9rem 0 0.6rem; scrollbar-width: thin; }
@@ -815,18 +815,19 @@ const notes = [
     background: var(--bg-warm); border: 1px solid transparent; padding: 0.3rem 0.5rem; cursor: pointer; color: var(--ink);
   }
   .chunks :global(.cchip:hover) { border-color: var(--rule); }
-  .chunks :global(.cchip.on) { background: var(--ink); color: var(--acid); }
+  .chunks :global(.cchip.on) { background: var(--ink); color: var(--bg); }
   .stage {
     display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem 0.25rem;
-    padding: 1.1rem; border: 1px solid var(--rule); background: rgba(236, 229, 215, 0.55); min-height: 6.5rem;
+    padding: 1.1rem; border: 1px solid var(--rule); background: var(--card); min-height: 6.5rem;
+    border-radius: 18px;
   }
   .stage :global(.part) {
     display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
     border: 1px solid var(--ink); background: var(--bg); padding: 0.45rem 0.6rem; min-width: 3rem;
   }
   .stage :global(.part.next) { border-style: dashed; background: var(--acid-soft); }
-  .stage :global(.part.new) { background: var(--acid); animation: pop 0.35s var(--ease-expo); }
-  .stage :global(.part.final) { background: var(--ink); color: var(--acid); }
+  .stage :global(.part.new) { color: var(--on-acid); background: var(--acid); animation: pop 0.35s var(--ease-expo); }
+  .stage :global(.part.final) { background: var(--ink); color: var(--bg); }
   .stage :global(.part.final .p-hex), .stage :global(.part.final .p-id) { color: var(--bg-warm); }
   .stage :global(.p-glyph) { font-family: var(--font-mono); font-size: clamp(1rem, 1.8vw, 1.35rem); white-space: pre; }
   .stage :global(.p-hex) { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); }

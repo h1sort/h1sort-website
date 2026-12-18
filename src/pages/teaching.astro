@@ -1,79 +1,12 @@
 ---
 import Base from '../layouts/Base.astro';
 
-// Código Facilito · paid program (decks are public copies, speaker notes stripped)
-const program = {
-  eyebrow: 'Program · Live · Código Facilito',
-  title: 'Experto en IA Agéntica para Datos',
-  desc: 'A 12-session live program on building AI systems over data and measuring them: models, prompts as code, retrieval, copilots and agents, each judged on accuracy, variance, cost and latency. Every Saturday session runs three hours, and students fork the course repo to run each lab.',
-  syllabus: '/ai4data/',
-  stats: [
-    { n: '12', l: 'sessions' },
-    { n: '3h', l: 'per session' },
-    { n: 'ES', l: 'taught in Spanish' },
-  ],
-  sessions: [
-    { n: '01', title: 'El LLM como instrumento de medición', href: '/ai4data/01/' },
-    { n: '02', title: 'Elegir modelo para datos', href: '/ai4data/02/' },
-    { n: '03', title: 'El prompt es código', href: '/ai4data/03/' },
-    { n: '04', title: 'Trae la definición correcta', href: '/ai4data/04/' },
-  ],
-};
+import { program, intro, workshops, tools, rtdp } from '../data/teaching.mjs';
 
-// Código Facilito · free introduction
-const intro = {
-  eyebrow: 'Free · 3 live classes · Sep 2026',
-  title: 'Curso IA para Datos',
-  desc: 'Three free live classes on Código Facilito (22, 25 and 26 September 2026) on using LLMs for everyday data work. They opened the door to the full program above.',
-};
-
-const workshops = [
-  {
-    meta: 'Class · 2 sessions · Dec 2026',
-    title: 'AI Agents 101: de usuario a operador',
-    desc: 'For professionals who use AI at work: where to use it and where not, prompt, copilot, RAG or agent, building an assistant and a skill without code, validating answers, and what it costs.',
-    links: [{ label: 'Class 1', href: '/ai-agents-101/' }, { label: 'Class 2', href: '/ai-agents-101/02/' }],
-  },
-  {
-    meta: 'Workshop · Claude for AI Engineers, Ibero · Oct 2026',
-    title: 'Tool use sin abstracciones',
-    desc: 'AI engineers write the agent loop on the Claude API without a framework, break it four ways and fix each one in code.',
-    links: [{ label: 'Slides', href: '/claude4aieng/' }],
-  },
-  {
-    meta: 'Workshop · Diplomado Fintech, CIDE · Nov 2026',
-    title: 'What We Talk About When We Talk About Agentic Banking',
-    desc: 'Six concepts for discussing AI agents in financial services, worked through one flagged SPEI transfer.',
-    links: [{ label: 'Slides', href: '/cide/' }],
-  },
-];
-
-const tools = [
-  {
-    meta: 'Interactive · In the browser',
-    title: 'Tokenizer playground',
-    desc: 'Type text, UTF-8 bytes or token IDs and watch the other two follow, then step through byte pair encoding merge by merge.',
-    href: '/tokenizer/',
-  },
-];
-
-// Earlier course
-const rtdp = {
-  pipeline: ['OLTP', 'CDC', 'Kafka', 'Stream processing', 'Real-time OLAP', 'API'],
-  stack: [
-    'PostgreSQL', 'CockroachDB', 'DuckDB', 'Apache Kafka', 'PySpark',
-    'Apache Flink', 'ClickHouse', 'FastAPI', 'Schema Registry', 'Grafana',
-  ],
-  stats: [
-    { n: '12', l: 'lessons' },
-    { n: '3h', l: 'per lesson' },
-    { n: '1 : 2', l: 'theory : hands-on' },
-  ],
-  repo: 'https://github.com/h1sort/real-time-data-processing-class',
-};
 ---
 
 <Base
+  swarm="grid"
   title="Teaching · Carlos Alberto Haro"
   description="Teaching by Carlos Alberto Haro: the Experto en IA Agéntica para Datos program and the free Curso IA para Datos on Código Facilito, AI agent workshops and classes, a tokenizer playground, and a 12-lesson Real-Time Data Processing course."
   path="/teaching"
@@ -224,25 +157,22 @@ const rtdp = {
     display: flex;
     flex-direction: column;
     padding: clamp(4.5rem, 9vh, 6.5rem) var(--page-padding) clamp(5.5rem, 11vh, 8rem);
-    background:
-      radial-gradient(circle at 90% 8%, rgba(200, 255, 62, 0.20) 0%, transparent 44%),
-      radial-gradient(circle at 4% 98%, rgba(200, 255, 62, 0.10) 0%, transparent 46%),
-      var(--bg);
+    background: transparent;
   }
   .brand { display: inline-flex; align-items: center; gap: 0.6em; }
   .brand-mark { width: 1.6em; height: 1em; fill: var(--ink); }
-  .ital { font-style: italic; font-weight: 400; }
+  .ital { font-style: normal; font-weight: inherit; color: var(--acid-deep); }
   .arrow { display: inline-block; color: var(--acid-deep); transition: transform 0.25s var(--ease); }
 
   .page-content { position: relative; z-index: 2; max-width: 980px; width: 100%; margin: 0 auto; }
   .page-title {
-    font-family: var(--font-serif); font-weight: 900;
+    font-family: var(--font-serif); font-weight: 500;
     font-size: clamp(2rem, 6vw, 4.5rem); line-height: 0.94; letter-spacing: -0.03em;
     margin: clamp(1rem, 2.5vh, 1.6rem) 0 clamp(0.8rem, 2vh, 1.2rem);
     font-variation-settings: "opsz" 144; max-width: 18ch;
   }
   .page-lede {
-    font-family: var(--font-serif); font-style: italic; font-weight: 300;
+    font-family: var(--font-serif); font-style: normal; font-weight: 400;
     font-size: var(--tagline-size); line-height: 1.5; color: var(--muted); max-width: 52ch;
   }
 
@@ -257,20 +187,21 @@ const rtdp = {
   .course {
     margin-top: clamp(1.8rem, 4vh, 3rem);
     border: 1px solid var(--rule);
-    background: rgba(236, 229, 215, 0.55);
-    backdrop-filter: blur(4px);
+    background: var(--card);
+    backdrop-filter: blur(6px);
+    border-radius: 18px;
     padding: clamp(1.4rem, 3vw, 2.4rem);
     display: flex; flex-direction: column; gap: clamp(0.9rem, 2vh, 1.3rem);
   }
   .sec-label + .course { margin-top: 1rem; }
   .course-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
   .course-eyebrow { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.16em; text-transform: uppercase; color: var(--acid-deep); }
-  .course-title { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.6rem, 3.6vw, 2.8rem); letter-spacing: -0.025em; line-height: 1; }
+  .course-title { font-family: var(--font-serif); font-weight: 500; font-size: clamp(1.6rem, 3.6vw, 2.8rem); letter-spacing: -0.025em; line-height: 1; }
   .course-desc { font-size: var(--body-size); color: var(--muted); line-height: 1.6; max-width: 64ch; }
 
   .stats { display: flex; gap: clamp(1.4rem, 4vw, 3rem); padding: clamp(0.6rem, 1.5vh, 1rem) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
   .stat { display: flex; flex-direction: column; gap: 0.15rem; }
-  .stat-n { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.6rem, 3.5vw, 2.6rem); color: var(--ink); line-height: 1; }
+  .stat-n { font-family: var(--font-serif); font-weight: 500; font-size: clamp(1.6rem, 3.5vw, 2.6rem); color: var(--ink); line-height: 1; }
   .stat-l { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 
   .sessions { display: flex; flex-direction: column; gap: 0.6rem; }
@@ -308,9 +239,10 @@ const rtdp = {
     border: 1px solid var(--rule); background: var(--bg);
     padding: clamp(1rem, 2.4vw, 1.6rem);
     transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+    border-radius: 18px;
   }
   .tool:hover { border-color: var(--ink); background: var(--acid-soft); }
-  .tool-title { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.3rem, 2.6vw, 1.9rem); letter-spacing: -0.02em; line-height: 1.05; }
+  .tool-title { font-family: var(--font-serif); font-weight: 500; font-size: clamp(1.3rem, 2.6vw, 1.9rem); letter-spacing: -0.02em; line-height: 1.05; }
   .tool:hover .tool-title .arrow { transform: translateX(4px); }
   .tool-desc { font-size: var(--body-size); color: var(--muted); line-height: 1.55; max-width: 62ch; }
 
@@ -330,7 +262,7 @@ const rtdp = {
   /* Enablement */
   .enable { margin-top: clamp(1.6rem, 3.5vh, 2.4rem); border-left: 2px solid var(--acid-deep); padding-left: clamp(1rem, 2vw, 1.4rem); }
   .enable-label { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 0.4rem; }
-  .enable-body { font-family: var(--font-serif); font-style: italic; font-weight: 300; font-size: var(--tagline-size); line-height: 1.5; color: var(--muted); max-width: 60ch; }
+  .enable-body { font-family: var(--font-serif); font-style: normal; font-weight: 400; font-size: var(--tagline-size); line-height: 1.5; color: var(--muted); max-width: 60ch; }
   .enable-body strong { font-style: normal; font-weight: 600; color: var(--ink); }
 
   .cross { margin-top: clamp(1.6rem, 3.5vh, 2.4rem); font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.08em; color: var(--muted); }

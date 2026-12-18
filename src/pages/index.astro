@@ -1,16 +1,17 @@
 ---
 import Base from '../layouts/Base.astro';
 
+// scene: the particle shape the field morphs into while the item is hovered or focused.
 const nav = [
-  { n: '01', title: 'Talking', href: '/talking/', desc: 'Public talks & live sessions, out loud and on record.' },
-  { n: '02', title: 'Writing', href: '/writing/', desc: 'Essays & field notes, and deeper research write-ups.' },
-  { n: '03', title: 'Teaching', href: '/teaching/', desc: 'Courses & workshops, taught from first principles.' },
-  { n: '04', title: 'CV', href: '/cv/', desc: 'Walk through 8+ years across the data lifecycle.' },
-  { n: '05', title: 'Contact', href: '/contact/', desc: 'Email, socials, and how to reach me.' },
+  { n: '01', title: 'Talking', scene: 'timeline', href: '/talking/', desc: 'Public talks & live sessions, out loud and on record.' },
+  { n: '02', title: 'Writing', scene: 'wave', href: '/writing/', desc: 'Essays & field notes, and deeper research write-ups.' },
+  { n: '03', title: 'Teaching', scene: 'grid', href: '/teaching/', desc: 'Courses & workshops, taught from first principles.' },
+  { n: '04', title: 'CV', scene: 'helix', href: '/cv/', desc: 'Walk through 8+ years across the data lifecycle.' },
+  { n: '05', title: 'Contact', scene: 'ring', href: '/contact/', desc: 'Email, socials, and how to reach me.' },
 ];
 ---
 
-<Base>
+<Base swarm="hero" swarmOpacity={0.62} swarmRegion="0.44 0.06 0.56 0.74">
   <main class="hero">
     <header class="rule-top">
       <span class="brand">
@@ -47,22 +48,16 @@ const nav = [
 
       </div>
 
-      <aside class="viz reveal d3" aria-label="Ambient clustering animation">
-        <div class="viz-head">
-          <span class="viz-live">Clustering...</span>
-          <span class="viz-n" id="vizN">n = 128</span>
-        </div>
-        <canvas id="vizCanvas" class="viz-canvas"></canvas>
-        <div class="viz-foot">
-          <span class="viz-algo" id="vizAlgo">k-means · k = 4</span>
-          <span class="viz-big" id="vizMetric">inertia 1.00</span>
-        </div>
+      <aside class="beat reveal d4" aria-hidden="true">
+        <span class="beat-k">Field</span>
+        <span class="beat-v" id="beatName">scatter</span>
+        <span class="beat-n" id="beatIdx">01 / 09</span>
       </aside>
     </div>
 
     <nav class="index" aria-label="Site sections">
       {nav.map((item, i) => (
-        <a class={`index-item reveal d${4 + i}`} href={item.href}>
+        <a class={`index-item reveal d${4 + i}`} href={item.href} data-swarm-hover={item.scene}>
           <span class="index-n">{item.n}</span>
           <span class="index-body">
             <span class="index-title">{item.title}</span>
@@ -86,6 +81,21 @@ const nav = [
   </main>
 
 <script>
+  // Field readout: mirror the particle sequence's current beat.
+  {
+    const names = ['scatter', 'word', 'swarm', 'sphere', 'helix', 'vortex', 'wave', 'clusters', 'river'];
+    const label: Record<string, string> = { word: 'h1sort' };
+    const nameEl = document.getElementById('beatName'), idxEl = document.getElementById('beatIdx');
+    const sync = () => {
+      const b = document.documentElement.dataset.swarmBeat;
+      if (!b || !nameEl || !idxEl) return;
+      nameEl.textContent = label[b] ?? b;
+      const k = names.indexOf(b);
+      idxEl.textContent = k < 0 ? 'hover' : `${String(k + 1).padStart(2, '0')} / ${String(names.length).padStart(2, '0')}`;
+    };
+    new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-swarm-beat'] });
+  }
+
   // ============================================================
   // Ambient clustering visualization
   // Cycles through k-means, a Gaussian mixture (EM) and DBSCAN over
@@ -766,10 +776,7 @@ const nav = [
     flex-direction: column;
     gap: clamp(1.5rem, 3vh, 2.5rem);
     padding: clamp(4.5rem, 9vh, 6.5rem) var(--page-padding) clamp(4rem, 8vh, 5.5rem);
-    background:
-      radial-gradient(circle at var(--spot-x, 92%) var(--spot-y, 6%), rgba(200, 255, 62, 0.28) 0%, transparent 42%),
-      radial-gradient(circle at var(--spot2-x, -6%) var(--spot2-y, 108%), rgba(200, 255, 62, 0.15) 0%, transparent 48%),
-      var(--bg);
+    background: transparent;
     animation:
       spot-drift 26s ease-in-out infinite alternate,
       spot-drift-2 34s ease-in-out infinite alternate;
@@ -805,7 +812,7 @@ const nav = [
   }
 
   .hero-name {
-    font-family: var(--font-serif);
+    font-family: var(--font-display);
     font-weight: 900;
     font-size: var(--display-large);
     line-height: 0.86;
@@ -852,14 +859,27 @@ const nav = [
     max-width: 40ch;
   }
   .hero-tagline em { color: var(--ink); font-style: normal; font-weight: 500; }
+  .hero-tagline { font-family: var(--font-body); font-style: normal !important; }
+
+  /* Field readout: names the current beat of the particle sequence */
+  .beat {
+    align-self: end; justify-self: end;
+    display: inline-flex; align-items: center; gap: 0.9rem;
+    font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--muted); background: var(--card); border: 1px solid var(--rule); border-radius: 999px;
+    padding: 0.45rem 1rem; backdrop-filter: blur(6px);
+  }
+  .beat-v { color: var(--ink); min-width: 7ch; }
+  .beat-n { color: var(--acid-deep); letter-spacing: 0.12em; }
 
   /* --- Clustering visualization --- */
   .viz {
     align-self: center;
     width: 100%;
     border: 1px solid var(--rule);
-    background: rgba(236, 229, 215, 0.5);
-    backdrop-filter: blur(4px);
+    background: var(--card);
+    backdrop-filter: blur(6px);
+    border-radius: 18px;
     padding: clamp(0.8rem, 1.6vw, 1.2rem);
     display: flex;
     flex-direction: column;

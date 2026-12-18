@@ -1,0 +1,110 @@
+---
+// Site-wide particle field behind the content (light theme). Engine: src/lib/swarm.ts.
+//   scene    a shape name, or 'hero' for the landing's looping cinematic sequence
+//   opacity  ink strength of the field (0..1)
+//   region   where the stage is fitted on wide screens, in viewport fractions "x y w h"
+// Any element with data-swarm="shape" switches the field while it is on screen.
+export interface Props { scene?: string; opacity?: number; region?: string }
+const { scene = 'swarm', opacity = 0.32, region = '0 0 1 1' } = Astro.props;
+---
+
+<canvas id="swarm" class="swarm" aria-hidden="true" data-scene={scene} data-opacity={opacity} data-region={region}></canvas>
+
+<script>
+  import { Field, fromText, type Region } from '../lib/swarm';
+
+  const el = document.getElementById('swarm') as HTMLCanvasElement | null;
+  if (el) {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const narrow = matchMedia('(max-width: 900px)');
+    const scene = el.dataset.scene || 'swarm';
+    const base = Number(el.dataset.opacity || 0.32);
+    const wide = el.dataset.region!.split(' ').map(Number);
+    const regionFor = (): Region => narrow.matches
+      ? { x: 0, y: 0, w: 1, h: 1 }
+      : { x: wide[0], y: wide[1], w: wide[2], h: wide[3] };
+
+    // Colors come from the theme tokens, so day / night (and the toggle) repaint the field.
+    const rgb = (name: string): [number, number, number] => {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      const m = v.match(/^#([0-9a-f]{6})$/i);
+      if (m) { const n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+      return [250, 250, 248];
+    };
+    const colors = () => ({ bg: rgb('--bg'), ink: rgb('--ink') });
+    const dark = () => document.documentElement.dataset.theme === 'dark';
+    const strength = (o: number) => (dark() ? o * 0.85 : o);
+    const field = new Field(el, { n: narrow.matches ? 1100 : 2000, opacity: strength(base), region: regionFor(), ...colors() });
+    addEventListener('themechange', () => { field.setColors(colors()); field.set(field.current, strength(base)); });
+    narrow.addEventListener('change', () => field.setRegion(regionFor()));
+    fromText('word', 'h1sort', { size: 420, step: 6 });
+
+    // The landing's sequence: each beat holds its shape, then the next one takes over.
+    const HERO: [string, number][] = [
+      ['scatter', 2200], ['word', 5200], ['swarm', 5200], ['sphere', 6400],
+      ['helix', 6000], ['vortex', 6400], ['wave', 6400], ['clusters', 5200], ['river', 5600],
+    ];
+    let timer = 0, idx = 0, override: string | null = null, hovering: string | null = null;
+    const play = () => {
+      if (override || hovering) return;
+      const [shape, ms] = HERO[idx % HERO.length];
+      field.set(shape, strength(base));
+      document.documentElement.dataset.swarmBeat = shape;
+      idx++;
+      timer = window.setTimeout(play, ms);
+    };
+
+    // Sections can take over the field while visible.
+    const sections = [...document.querySelectorAll<HTMLElement>('[data-swarm]')];
+    const visible = new Map<HTMLElement, number>();
+    const pick = () => {
+      let best: HTMLElement | null = null, ratio = 0;
+      visible.forEach((r, s) => { if (r > ratio) { ratio = r; best = s; } });
+      const next = best ? (best as HTMLElement).dataset.swarm! : null;
+      if (next === override) return;
+      override = next;
+      clearTimeout(timer);
+      if (override) field.set(override, strength(base));
+      else if (scene === 'hero') play();
+      else field.set(scene, strength(base));
+    };
+    if (sections.length) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((e) => { if (e.isIntersecting) visible.set(e.target as HTMLElement, e.intersectionRatio); else visible.delete(e.target as HTMLElement); });
+        pick();
+      }, { threshold: [0, 0.25, 0.5, 0.75] });
+      sections.forEach((s) => io.observe(s));
+    }
+
+    // Hover (or keyboard focus) on [data-swarm-hover] morphs the field into that item's scene;
+    // leaving resumes the page's own scene or the landing's sequence where it left off.
+    const enter = (e: Event) => {
+      const shape = (e.currentTarget as HTMLElement).dataset.swarmHover!;
+      hovering = shape; clearTimeout(timer);
+      field.set(shape, strength(base) * 1.15);
+      document.documentElement.dataset.swarmBeat = shape;
+    };
+    const leave = () => {
+      if (!hovering) return;
+      hovering = null;
+      if (override) field.set(override, strength(base));
+      else if (scene === 'hero') { idx = Math.max(0, idx - 1); play(); }
+      else field.set(scene, strength(base));
+    };
+    document.querySelectorAll<HTMLElement>('[data-swarm-hover]').forEach((a) => {
+      a.addEventListener('pointerenter', enter); a.addEventListener('focus', enter);
+      a.addEventListener('pointerleave', leave); a.addEventListener('blur', leave);
+    });
+
+    // ?swarm=<shape> pins a shape (screenshots, tuning).
+    const pin = new URLSearchParams(location.search).get('swarm');
+    if (pin) { field.set(pin, strength(base)); document.documentElement.dataset.swarmBeat = pin; field.settle(); if (!reduced) field.start(); }
+    else if (reduced) { field.set(scene === 'hero' ? 'sphere' : scene, strength(base)); field.settle(); }
+    else { if (scene === 'hero') play(); else field.set(scene, strength(base)); field.start(); }
+    (window as any).__swarm = field;
+  }
+</script>
+
+<style>
+  .swarm { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+</style>
