@@ -82,6 +82,16 @@ const repo = 'https://github.com/h1sort/real-time-data-processing-class';
         </div>
       </article>
 
+      <!-- Interactive tool -->
+      <a class="tool reveal d5" href="/tokenizer/">
+        <span class="course-eyebrow">Interactive · In the browser</span>
+        <span class="tool-title">Tokenizer playground <span class="arrow">→</span></span>
+        <span class="tool-desc">
+          Type text, UTF-8 bytes or token IDs and watch the other two follow, then step through
+          byte pair encoding merge by merge. What the model actually reads.
+        </span>
+      </a>
+
       <!-- Enablement -->
       <article class="enable reveal d5">
         <span class="enable-label">Enablement &amp; workshops</span>
@@ -160,6 +170,20 @@ const repo = 'https://github.com/h1sort/real-time-data-processing-class';
   .stack-label { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
   .tags { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .tag { font-family: var(--font-mono); font-size: clamp(0.68rem, 0.9vw, 0.78rem); color: var(--ink-soft); background: var(--bg-warm); padding: 0.3rem 0.55rem; }
+
+  /* Interactive tool card */
+  .tool {
+    margin-top: clamp(1rem, 2vh, 1.4rem);
+    display: flex; flex-direction: column; gap: 0.4rem;
+    border: 1px solid var(--rule); background: var(--bg);
+    padding: clamp(1rem, 2.4vw, 1.6rem);
+    transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+  }
+  .tool:hover { border-color: var(--ink); background: var(--acid-soft); }
+  .tool-title { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.3rem, 2.6vw, 1.9rem); letter-spacing: -0.02em; line-height: 1.05; }
+  .tool-title .arrow { display: inline-block; transition: transform 0.2s var(--ease); }
+  .tool:hover .tool-title .arrow { transform: translateX(4px); }
+  .tool-desc { font-size: var(--body-size); color: var(--muted); line-height: 1.55; max-width: 62ch; }
 
   /* Enablement */
   .enable { margin-top: clamp(1.2rem, 2.5vh, 1.8rem); border-left: 2px solid var(--acid-deep); padding-left: clamp(1rem, 2vw, 1.4rem); }

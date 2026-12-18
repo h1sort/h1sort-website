@@ -1,0 +1,858 @@
+---
+import Base from '../layouts/Base.astro';
+
+const presets = [
+  { label: 'Spanish vs English', text: 'El pingüino comió piña en la montaña.\nThe penguin ate pineapple on the mountain.' },
+  { label: 'Emoji', text: '🦧 + 🍌 = 🎉\n👨‍👩‍👧 is one emoji made of five code points.\n🇲🇽 is two letters in disguise.' },
+  { label: 'Japanese', text: '東京で寿司を食べました。とても美味しかったです。' },
+  { label: 'Numbers', text: '1234567 vs 1,234,567 vs 3.14159\n2026-12-18 · $1,299.00 · 0.5%' },
+  { label: 'Spaces & case', text: 'hello Hello HELLO\n hello  hello\thello\nhello\n' },
+  { label: 'Code', text: 'def square(x):\n    return x ** 2\n\nprint(square(12))' },
+  { label: 'Strawberry', text: "How many r's are in strawberry?\ns t r a w b e r r y" },
+];
+
+const stats = [
+  { id: 'chars', l: 'characters' },
+  { id: 'bytes', l: 'bytes' },
+  { id: 'tokens', l: 'tokens' },
+  { id: 'bpt', l: 'bytes / token' },
+  { id: 'chunks', l: 'pre-split chunks' },
+];
+
+const panels = [
+  { id: 'text', n: '01', name: 'Text', sub: 'what you type' },
+  { id: 'bytes', n: '02', name: 'UTF-8 bytes', sub: 'what the tokenizer reads, in hex' },
+  { id: 'tokens', n: '03', name: 'Token IDs', sub: 'what the model receives' },
+];
+
+const notes = [
+  { h: 'The model only sees numbers.', b: 'Each ID picks one row of an embedding matrix. The letters inside a token are invisible to the model, which is why spelling and letter counting are surprisingly hard.' },
+  { h: 'The space belongs to the token.', b: '“hello” and “␣hello” are different IDs, and so are “Hello” and “HELLO”. Try the Spaces & case preset.' },
+  { h: 'Rare words get chopped.', b: 'Frequent words became one token during training. Names, accents and other scripts arrive in pieces, so the same idea costs more tokens outside English.' },
+  { h: 'A token can split a character.', b: 'Emoji and some scripts take 3 or 4 bytes per character, and a token boundary can fall in the middle. Those characters are striped in the text panel.' },
+  { h: 'Every tokenizer is different.', b: 'This is o200k_base, the GPT-4o family vocabulary. Claude, Llama and Gemini each use their own, so the same text gets different splits and counts.' },
+];
+---
+
+<Base
+  title="Tokenizer · Carlos Alberto Haro"
+  description="An interactive tokenizer playground: type text, UTF-8 bytes or token IDs and watch the other two update, then step through byte pair encoding merge by merge. Runs o200k_base in your browser."
+  path="/tokenizer"
+>
+  <section class="page">
+    <header class="rule-top">
+      <a class="brand link" href="/">
+        <svg class="brand-mark" viewBox="0 0 64 40" aria-hidden="true">
+          <rect x="2" y="26" width="10" height="12" rx="1.5"></rect>
+          <rect x="18" y="16" width="10" height="22" rx="1.5"></rect>
+          <rect x="34" y="8" width="10" height="30" rx="1.5"></rect>
+          <rect x="50" y="2" width="10" height="36" rx="1.5"></rect>
+        </svg>
+        <span class="strong">h1sort.com</span>
+      </a>
+      <a class="link" href="/teaching/">03 · Teaching</a>
+    </header>
+
+    <div class="page-content" id="tk-root">
+      <span class="acid-label reveal d1">Tokenizer playground</span>
+      <h1 class="page-title reveal d2">What the model <span class="ital">actually</span> reads.</h1>
+      <p class="page-lede reveal d3">
+        Type in any of the three panels: text, UTF-8 bytes or token IDs. The other two follow.
+        Hover or move the caret to trace one token through every layer. The tokenizer is
+        o200k_base and runs entirely in your browser.
+      </p>
+
+      <div class="toolbar reveal d4">
+        <div class="presets" role="group" aria-label="Examples">
+          <span class="mono-cap">Try</span>
+          {presets.map((p) => <button type="button" class="chip" data-preset={p.text}>{p.label}</button>)}
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="tk-colors" checked />
+          <span>Color every token</span>
+        </label>
+      </div>
+
+      <div class="statbar reveal d4" aria-live="polite">
+        {stats.map((s) => (
+          <div class="stat"><span class="stat-n" id={`st-${s.id}`}>·</span><span class="stat-l">{s.l}</span></div>
+        ))}
+      </div>
+
+      <div class="panels reveal d5">
+        {panels.map((p) => (
+          <section class="panel" data-panel={p.id}>
+            <div class="panel-head">
+              <span class="panel-n">{p.n}</span>
+              <span class="panel-name">{p.name}</span>
+              <span class="panel-sub">{p.sub}</span>
+            </div>
+            <div class="scroll">
+              <div class="field">
+                <div class="backdrop" aria-hidden="true"></div>
+                <textarea
+                  spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"
+                  aria-label={p.name} data-input={p.id}
+                ></textarea>
+              </div>
+            </div>
+            <p class="panel-note" data-note={p.id} hidden></p>
+          </section>
+        ))}
+      </div>
+
+      <aside class="inspector" id="tk-inspector" aria-live="polite">
+        <div class="insp-card" id="insp-token"></div>
+        <div class="insp-card" id="insp-char"></div>
+        <button type="button" class="btn-ghost pin" id="tk-pin" hidden>Pin</button>
+      </aside>
+
+      <section class="merges reveal">
+        <span class="acid-label">Byte pair encoding, step by step</span>
+        <h2 class="sec-title">Watch the merges build a token.</h2>
+        <p class="sec-lede">
+          First a regex cuts the text into word-like chunks. Then each chunk starts as single bytes, and at every
+          step the adjacent pair with the <strong>lowest rank</strong> is merged. Rank is merge priority: lower
+          ranks were learned earlier, from more frequent pairs. In tiktoken the rank is also the token ID. It stops
+          when no adjacent pair is in the vocabulary. Pick a chunk, or Shift+click a token above.
+        </p>
+        <div class="chunks" id="mg-chunks" role="listbox" aria-label="Pre-split chunks"></div>
+        <div class="stage" id="mg-stage"></div>
+        <div class="mg-controls">
+          <button type="button" class="chip" id="mg-first" aria-label="First step">⏮</button>
+          <button type="button" class="chip" id="mg-prev" aria-label="Previous step">◀</button>
+          <button type="button" class="chip play" id="mg-play">Play</button>
+          <button type="button" class="chip" id="mg-next" aria-label="Next step">▶</button>
+          <button type="button" class="chip" id="mg-last" aria-label="Last step">⏭</button>
+          <span class="mg-count" id="mg-count"></span>
+        </div>
+        <ol class="mg-log" id="mg-log"></ol>
+      </section>
+
+      <section class="notes reveal">
+        <span class="acid-label">What to notice</span>
+        <ul>
+          {notes.map((n) => <li><strong>{n.h}</strong> {n.b}</li>)}
+        </ul>
+      </section>
+    </div>
+
+    <footer class="rule-bottom">
+      <span class="strong">Carlos Alberto Haro López</span>
+      <a class="link" href="/teaching/">← Back to Teaching</a>
+    </footer>
+  </section>
+</Base>
+
+<script>
+  import { loadVocab, charsOf, walkUtf8, hex, showBytes, byteRole, VOCAB_NAME, type Vocab, type Token, type Chunk } from '../lib/tokenizer';
+
+  type Src = 'text' | 'bytes' | 'tokens';
+  interface Ch { cp: number; text: string; start: number; end: number; u16: number; valid: boolean }
+  interface State {
+    source: Src;
+    text: string;
+    bytes: Uint8Array;
+    chars: Ch[];
+    tokens: Token[] | null;   // byte ranges into `bytes`
+    unknown: number[];        // token positions whose id is not in the vocabulary
+    canonicalIds: number[] | null; // set when typed ids differ from how the text would be encoded
+    chunks: Chunk[];          // pre-split chunks of the canonical encoding of `text`
+    chunkTokens: Token[];     // canonical tokens (for chunk lookups)
+  }
+
+  const root = document.getElementById('tk-root')!;
+  const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector(sel) as T;
+  const inputs = {
+    text: $<HTMLTextAreaElement>('[data-input="text"]'),
+    bytes: $<HTMLTextAreaElement>('[data-input="bytes"]'),
+    tokens: $<HTMLTextAreaElement>('[data-input="tokens"]'),
+  };
+  const backdrops = {
+    text: inputs.text.previousElementSibling as HTMLElement,
+    bytes: inputs.bytes.previousElementSibling as HTMLElement,
+    tokens: inputs.tokens.previousElementSibling as HTMLElement,
+  };
+  const notes = {
+    text: $('[data-note="text"]'), bytes: $('[data-note="bytes"]'), tokens: $('[data-note="tokens"]'),
+  };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const utf8 = new TextEncoder();
+
+  let vocab: Vocab | null = null;
+  let S: State;
+  let rawTokens = '';  // what the user typed in the tokens panel while it is the source
+  let rawBytes = '';
+
+  // ---------- parsing the editable hex / id panels ----------
+  interface Piece { s: string; i?: number; bad?: boolean }
+  function parseHex(raw: string): { bytes: number[]; pieces: Piece[] } {
+    const bytes: number[] = []; const pieces: Piece[] = [];
+    for (const m of raw.matchAll(/([0-9a-fA-F]+)|([\s,]+)|([^0-9a-fA-F\s,]+)/g)) {
+      if (m[1]) {
+        const run = m[1];
+        for (let k = 0; k < run.length; k += 2) {
+          const pair = run.slice(k, k + 2);
+          if (pair.length === 2) { pieces.push({ s: pair, i: bytes.length }); bytes.push(parseInt(pair, 16)); }
+          else pieces.push({ s: pair, bad: true });
+        }
+      } else if (m[2]) pieces.push({ s: m[2] });
+      else pieces.push({ s: m[3], bad: true });
+    }
+    return { bytes, pieces };
+  }
+  function parseIds(raw: string): { ids: number[]; pieces: Piece[] } {
+    const ids: number[] = []; const pieces: Piece[] = [];
+    for (const m of raw.matchAll(/(\d+)|([\s,\[\]]+)|([^\d\s,\[\]]+)/g)) {
+      if (m[1]) { pieces.push({ s: m[1], i: ids.length }); ids.push(Number(m[1])); }
+      else if (m[2]) pieces.push({ s: m[2] });
+      else pieces.push({ s: m[3], bad: true });
+    }
+    return { ids, pieces };
+  }
+
+  // ---------- building state from any panel ----------
+  function charsFromBytes(b: Uint8Array): { text: string; chars: Ch[] } {
+    let text = ''; const chars: Ch[] = [];
+    for (const st of walkUtf8(b)) {
+      const t = String.fromCodePoint(st.cp);
+      chars.push({ cp: st.cp, text: t, start: st.start, end: st.end, u16: text.length, valid: st.valid });
+      text += t;
+    }
+    return { text, chars };
+  }
+  function canonical(text: string) {
+    if (!vocab) return { chunks: [] as Chunk[], tokens: [] as Token[] };
+    const e = vocab.encode(text);
+    return { chunks: e.chunks, tokens: e.tokens };
+  }
+
+  function fromText(text: string): State {
+    const c = canonical(text);
+    return {
+      source: 'text', text, bytes: utf8.encode(text),
+      chars: charsOf(text).map((x) => ({ ...x, valid: true })),
+      tokens: vocab ? c.tokens : null, unknown: [], canonicalIds: null, chunks: c.chunks, chunkTokens: c.tokens,
+    };
+  }
+  function fromBytes(arr: number[]): State {
+    const bytes = Uint8Array.from(arr);
+    const { text, chars } = charsFromBytes(bytes);
+    const c = canonical(text);
+    let tokens: Token[] | null = null;
+    if (vocab) {
+      if (chars.every((x) => x.valid)) tokens = c.tokens;
+      else {
+        // Invalid bytes became U+FFFD in the text; map token ranges back onto the bytes as typed.
+        const enc = charsOf(text);
+        const toSrc = (off: number) => {
+          for (let k = 0; k < enc.length; k++) {
+            if (off >= enc[k].start && off < enc[k].end) return Math.min(chars[k].start + (off - enc[k].start), chars[k].end);
+          }
+          return bytes.length;
+        };
+        tokens = c.tokens.map((t) => ({ ...t, start: toSrc(t.start), end: toSrc(t.end) }));
+      }
+    }
+    return { source: 'bytes', text, bytes, chars, tokens, unknown: [], canonicalIds: null, chunks: c.chunks, chunkTokens: c.tokens };
+  }
+  function fromIds(ids: number[]): State {
+    const d = vocab!.decode(ids);
+    const { text, chars } = charsFromBytes(d.bytes);
+    const c = canonical(text);
+    const typed = ids.join(','), canon = c.tokens.map((t) => t.id).join(',');
+    const clean = !d.unknown.length && chars.every((x) => x.valid);
+    return {
+      source: 'tokens', text, bytes: d.bytes, chars, tokens: d.tokens, unknown: d.unknown,
+      canonicalIds: clean && typed !== canon ? c.tokens.map((t) => t.id) : null,
+      chunks: c.chunks, chunkTokens: c.tokens,
+    };
+  }
+
+  // ---------- lookups ----------
+  let tokOfByte = new Int32Array(0);
+  let charOfByte = new Int32Array(0);
+  let tokSetOfChar: number[][] = [];
+  function index() {
+    tokOfByte = new Int32Array(S.bytes.length).fill(-1);
+    charOfByte = new Int32Array(S.bytes.length).fill(-1);
+    S.chars.forEach((c, k) => { for (let b = c.start; b < c.end; b++) charOfByte[b] = k; });
+    S.tokens?.forEach((t, i) => { for (let b = t.start; b < t.end; b++) if (tokOfByte[b] < 0) tokOfByte[b] = i; });
+    tokSetOfChar = S.chars.map((c) => {
+      const set: number[] = [];
+      for (let b = c.start; b < c.end; b++) { const t = tokOfByte[b]; if (t >= 0 && !set.includes(t)) set.push(t); }
+      return set;
+    });
+  }
+
+  // ---------- rendering ----------
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  interface RPiece { s: string; toks: number[] | null; attrs?: string; bad?: boolean }
+  function renderPieces(pieces: RPiece[], trailing: string): string {
+    let html = '', open: string | null = null, pending = '';
+    const close = () => { if (open !== null) { html += '</span>'; open = null; } };
+    for (const p of pieces) {
+      const inner = p.attrs ? `<span ${p.attrs}>${esc(p.s)}</span>` : esc(p.s);
+      if (!p.toks || !p.toks.length) {
+        if (p.bad) { close(); html += pending; pending = ''; html += `<span class="bad">${esc(p.s)}</span>`; }
+        else if (open !== null && /^\s*$/.test(p.s)) pending += inner;
+        else { close(); html += pending + inner; pending = ''; }
+        continue;
+      }
+      const key = p.toks.join(' ');
+      if (open === key) { html += pending + inner; pending = ''; continue; }
+      close(); html += pending; pending = '';
+      const cls = `tk c${p.toks[0] % 5}${p.toks.length > 1 ? ' split' : ''}${S.unknown.includes(p.toks[0]) ? ' unknown' : ''}`;
+      html += `<span class="${cls}" data-tok="${key}">${inner}`;
+      open = key;
+    }
+    close();
+    // pre-wrap drops a final newline's empty line; a trailing space keeps heights equal
+    return html + pending + esc(trailing);
+  }
+  const tail = (v: string) => (v.endsWith('\n') || v === '' ? ' ' : '');
+
+  function renderText() {
+    const pieces: RPiece[] = S.chars.map((c, k) => ({
+      s: c.text, toks: tokSetOfChar[k] ?? null, attrs: `data-char="${k}"${c.valid ? '' : ' class="inv"'}`,
+    }));
+    backdrops.text.innerHTML = renderPieces(pieces, tail(S.text));
+  }
+  function renderBytes() {
+    const v = inputs.bytes.value;
+    let pieces: RPiece[];
+    if (S.source === 'bytes') {
+      pieces = parseHex(v).pieces.map((p) => p.i === undefined
+        ? { s: p.s, toks: null, bad: p.bad }
+        : { s: p.s, toks: tokOfByte[p.i] >= 0 ? [tokOfByte[p.i]] : null, attrs: byteAttrs(p.i) });
+    } else {
+      pieces = [];
+      S.bytes.forEach((x, j) => {
+        if (j) pieces.push({ s: ' ', toks: null });
+        pieces.push({ s: hex(x), toks: tokOfByte[j] >= 0 ? [tokOfByte[j]] : null, attrs: byteAttrs(j) });
+      });
+    }
+    backdrops.bytes.innerHTML = renderPieces(pieces, tail(v));
+  }
+  function byteAttrs(j: number) {
+    const k = charOfByte[j];
+    const inv = k >= 0 && !S.chars[k].valid;
+    return `data-char="${k}" data-byte="${j}"${inv ? ' class="inv"' : ''}`;
+  }
+  function renderTokens() {
+    const v = inputs.tokens.value;
+    if (!S.tokens) { backdrops.tokens.innerHTML = esc(v) + tail(v); return; }
+    let pieces: RPiece[];
+    if (S.source === 'tokens') {
+      pieces = parseIds(v).pieces.map((p) => p.i === undefined ? { s: p.s, toks: null, bad: p.bad } : { s: p.s, toks: [p.i] });
+    } else {
+      pieces = [];
+      S.tokens.forEach((t, i) => { if (i) pieces.push({ s: ' ', toks: null }); pieces.push({ s: String(t.id), toks: [i] }); });
+    }
+    backdrops.tokens.innerHTML = renderPieces(pieces, tail(v));
+  }
+
+  function setNote(p: Src, html: string | null) {
+    notes[p].hidden = !html;
+    notes[p].innerHTML = html ?? '';
+  }
+
+  function stat(id: string, v: string) { (document.getElementById(`st-${id}`) as HTMLElement).textContent = v; }
+
+  function renderAll() {
+    index();
+    if (S.source !== 'text') inputs.text.value = S.text;
+    if (S.source !== 'bytes') inputs.bytes.value = Array.from(S.bytes, hex).join(' ');
+    if (S.source !== 'tokens') inputs.tokens.value = S.tokens ? S.tokens.map((t) => t.id).join(' ') : '';
+    if (!vocab) inputs.tokens.placeholder = `Loading the ${VOCAB_NAME} vocabulary (about 1 MB)…`;
+    inputs.tokens.readOnly = !vocab;
+    renderText(); renderBytes(); renderTokens();
+
+    const invalid = S.chars.filter((c) => !c.valid).length;
+    setNote('text', invalid ? `${invalid} invalid byte${invalid > 1 ? 's' : ''} shown as <b>�</b> (U+FFFD). A tokenizer only accepts valid text, so tokens come from the replaced text.` : null);
+    const parsedBad = S.source === 'bytes' && parseHex(inputs.bytes.value).pieces.some((p) => p.bad);
+    setNote('bytes', parsedBad ? 'Some input is not a pair of hex digits (0 to 9, A to F) and is ignored.' : null);
+    let tnote: string | null = null;
+    if (S.source === 'tokens' && S.unknown.length) tnote = `${S.unknown.length} ID${S.unknown.length > 1 ? 's are' : ' is'} not in ${VOCAB_NAME} (0 to ${(vocab!.size - 1).toLocaleString('en-US')}) and decode${S.unknown.length > 1 ? '' : 's'} to nothing.`;
+    else if (S.canonicalIds) tnote = `Valid, but not how ${VOCAB_NAME} would encode this text. Re-encoding gives <b>${S.canonicalIds.length}</b> tokens instead of ${S.tokens!.length}. <button type="button" class="linkish" id="tk-reencode">Re-encode</button>`;
+    setNote('tokens', tnote);
+    document.getElementById('tk-reencode')?.addEventListener('click', () => { S = fromText(S.text); renderAll(); });
+
+    stat('chars', S.chars.length.toLocaleString('en-US'));
+    stat('bytes', S.bytes.length.toLocaleString('en-US'));
+    stat('tokens', S.tokens ? S.tokens.length.toLocaleString('en-US') : '…');
+    stat('bpt', S.tokens && S.tokens.length ? (S.bytes.length / S.tokens.length).toFixed(2) : '·');
+    stat('chunks', vocab ? S.chunks.length.toLocaleString('en-US') : '…');
+
+    if (pinned && (!S.tokens || pinned.tok >= S.tokens.length)) pinned = null;
+    refreshMerges();
+    applyActive();
+  }
+
+  // ---------- active token / character ----------
+  interface Active { tok: number; char: number; byte: number }
+  let pinned: Active | null = null;
+  let hover: Active | null = null;
+  let caret: Active | null = null;
+  const pinBtn = $<HTMLButtonElement>('#tk-pin');
+
+  function activeNow(): Active | null { return pinned ?? hover ?? caret; }
+
+  function applyActive() {
+    root.querySelectorAll('.hl, .hl-char, .hl-byte').forEach((el) => el.classList.remove('hl', 'hl-char', 'hl-byte'));
+    const a = activeNow();
+    if (a) {
+      if (a.tok >= 0) root.querySelectorAll(`.tk[data-tok~="${a.tok}"]`).forEach((el) => el.classList.add('hl'));
+      if (a.char >= 0) root.querySelectorAll(`[data-char="${a.char}"]`).forEach((el) => el.classList.add('hl-char'));
+      if (a.byte >= 0) root.querySelectorAll(`[data-byte="${a.byte}"]`).forEach((el) => el.classList.add('hl-byte'));
+    }
+    root.classList.toggle('pinned', !!pinned);
+    renderInspector(a);
+  }
+
+  function fromPoint(x: number, y: number): Active | null {
+    let tok = -1, char = -1, byte = -1;
+    for (const el of document.elementsFromPoint(x, y) as HTMLElement[]) {
+      if (!el.closest?.('.backdrop')) continue;
+      if (char < 0 && el.dataset.char !== undefined) char = Number(el.dataset.char);
+      if (byte < 0 && el.dataset.byte !== undefined) byte = Number(el.dataset.byte);
+      if (tok < 0 && el.dataset.tok !== undefined) tok = Number(el.dataset.tok.split(' ')[0]);
+    }
+    if (tok < 0 && char >= 0) tok = tokSetOfChar[char]?.[0] ?? -1;
+    return tok < 0 && char < 0 ? null : { tok, char, byte };
+  }
+
+  function fromCaret(p: Src): Active | null {
+    const ta = inputs[p];
+    const pos = ta.selectionStart;
+    if (p === 'text') {
+      if (!S.chars.length) return null;
+      let k = S.chars.findIndex((c) => c.u16 + c.text.length > pos);
+      if (k < 0) k = S.chars.length - 1;
+      if (k > 0 && pos === S.chars[k].u16 && pos > 0 && (pos === ta.value.length || /\s/.test(S.chars[k].text))) k -= 1;
+      return { tok: tokSetOfChar[k]?.[0] ?? -1, char: k, byte: -1 };
+    }
+    const pieces = p === 'bytes' ? parseHex(ta.value).pieces : parseIds(ta.value).pieces;
+    let off = 0, last: number | undefined;
+    for (const pc of pieces) {
+      if (pc.i !== undefined) { if (off > pos) break; last = pc.i; if (pos <= off + pc.s.length) break; }
+      off += pc.s.length;
+    }
+    if (last === undefined) return null;
+    if (p === 'bytes') return { tok: tokOfByte[last] ?? -1, char: charOfByte[last] ?? -1, byte: last };
+    return { tok: last, char: -1, byte: -1 };
+  }
+
+  // ---------- inspector ----------
+  const tokCard = $('#insp-token');
+  const charCard = $('#insp-char');
+  function charName(cp: number) {
+    if (cp === 0x20) return 'space';
+    if (cp === 0x0a) return 'newline';
+    if (cp === 0x09) return 'tab';
+    if (cp === 0x0d) return 'carriage return';
+    if (cp === 0x200d) return 'zero-width joiner';
+    if (cp === 0xfe0f) return 'emoji presentation selector';
+    if (cp === 0xfffd) return 'replacement character';
+    if (cp >= 0x1f3fb && cp <= 0x1f3ff) return 'skin tone modifier';
+    if (cp >= 0x1f1e6 && cp <= 0x1f1ff) return `regional indicator ${String.fromCharCode(65 + cp - 0x1f1e6)}`;
+    return '';
+  }
+  function listJoin(a: string[]) { return a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`; }
+  function bits(x: number) {
+    const b = x.toString(2).padStart(8, '0');
+    const lead = x < 0x80 ? 1 : x < 0xc0 ? 2 : x < 0xe0 ? 3 : x < 0xf0 ? 4 : 5;
+    return `<span class="pre">${b.slice(0, lead)}</span>${b.slice(lead)}`;
+  }
+
+  function renderInspector(a: Active | null) {
+    pinBtn.hidden = !a && !pinned;
+    pinBtn.textContent = pinned ? 'Unpin' : 'Pin';
+    if (!a) {
+      tokCard.innerHTML = `<span class="insp-label">Inspector</span><p class="insp-hint">Hover anything, or move the caret, to trace one token through all three layers. Shift+click (or Pin) keeps it highlighted.</p>`;
+      charCard.innerHTML = '';
+      return;
+    }
+    if (a.tok >= 0 && S.tokens && S.tokens[a.tok]) {
+      const t = S.tokens[a.tok];
+      const b = S.bytes.subarray(t.start, t.end);
+      const unknown = S.unknown.includes(a.tok);
+      const chunk = t.chunk >= 0 ? S.chunks[t.chunk] : null;
+      tokCard.innerHTML = `
+        <span class="insp-label">Token ${a.tok + 1} of ${S.tokens.length}${pinned ? ' · pinned' : ''}</span>
+        <div class="insp-big">${unknown ? '<i>not in vocabulary</i>' : esc(showBytes(b))}</div>
+        <dl>
+          <dt>ID</dt><dd>${t.id}</dd>
+          <dt>Bytes</dt><dd class="mono">${b.length ? Array.from(b, hex).join(' ') : '·'} <span class="muted">(${b.length})</span></dd>
+          ${chunk ? `<dt>Chunk</dt><dd>${esc(showBytes(utf8.encode(chunk.text)))}</dd>` : ''}
+        </dl>`;
+    } else tokCard.innerHTML = `<span class="insp-label">Token</span><p class="insp-hint">${vocab ? 'No token here.' : 'Vocabulary still loading…'}</p>`;
+
+    if (a.char >= 0 && S.chars[a.char]) {
+      const c = S.chars[a.char];
+      const b = S.bytes.subarray(c.start, c.end);
+      const name = charName(c.cp);
+      const shown = c.cp <= 0x20 || c.cp === 0x200d || c.cp === 0xfe0f ? '' : esc(c.text);
+      const toks = tokSetOfChar[a.char] ?? [];
+      const byteNote = a.byte >= 0 ? `<p class="insp-hint">${hex(S.bytes[a.byte])} is a ${byteRole(S.bytes[a.byte])}.</p>` : '';
+      charCard.innerHTML = `
+        <span class="insp-label">Character ${a.char + 1} of ${S.chars.length}</span>
+        <div class="insp-big">${shown}${name ? ` <span class="muted small">${name}</span>` : ''}</div>
+        <dl>
+          <dt>Code point</dt><dd class="mono">U+${c.cp.toString(16).toUpperCase().padStart(4, '0')}</dd>
+          <dt>UTF-8</dt><dd class="mono bits">${Array.from(b, (x) => `<span>${hex(x)} <small>${bits(x)}</small></span>`).join('')}</dd>
+        </dl>
+        ${!c.valid ? `<p class="insp-hint">Not valid UTF-8 on its own, so it decodes to �.</p>` : ''}
+        ${toks.length > 1 ? `<p class="insp-hint warn">Its bytes are split across tokens ${listJoin(toks.map((x) => String(x + 1)))}. Decoding one of them alone gives broken text, which is why tokenizer sites show �.</p>` : ''}
+        ${byteNote}`;
+    } else charCard.innerHTML = '';
+  }
+
+  // ---------- events ----------
+  let raf = 0;
+  function onInput(p: Src) {
+    if (p === 'text') S = fromText(inputs.text.value);
+    else if (p === 'bytes') { rawBytes = inputs.bytes.value; S = fromBytes(parseHex(rawBytes).bytes); }
+    else { if (!vocab) return; rawTokens = inputs.tokens.value; S = fromIds(parseIds(rawTokens).ids); }
+    pinned = null;
+    renderAll();
+    caret = fromCaret(p); applyActive();
+  }
+
+  (Object.keys(inputs) as Src[]).forEach((p) => {
+    const ta = inputs[p];
+    ta.addEventListener('input', () => onInput(p));
+    const track = () => { if (document.activeElement === ta) { caret = fromCaret(p); applyActive(); } };
+    ['keyup', 'click', 'focus', 'select'].forEach((ev) => ta.addEventListener(ev, track));
+    ta.addEventListener('blur', () => { caret = null; applyActive(); });
+    ta.addEventListener('mousemove', (e) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { hover = fromPoint(e.clientX, e.clientY); applyActive(); });
+    });
+    ta.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); hover = null; applyActive(); });
+    ta.addEventListener('mousedown', (e) => {
+      if (!e.shiftKey) return;
+      e.preventDefault();
+      const a = fromPoint(e.clientX, e.clientY);
+      pinned = a && pinned && a.tok === pinned.tok && a.char === pinned.char ? null : a;
+      if (pinned) selectChunkOfToken(pinned.tok);
+      applyActive();
+    });
+  });
+  document.addEventListener('selectionchange', () => {
+    const el = document.activeElement as HTMLTextAreaElement | null;
+    const p = el?.dataset?.input as Src | undefined;
+    if (p && inputs[p] === el) { caret = fromCaret(p); applyActive(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pinned) { pinned = null; applyActive(); } });
+  pinBtn.addEventListener('click', () => {
+    if (pinned) pinned = null;
+    else { pinned = activeNow(); if (pinned) selectChunkOfToken(pinned.tok); }
+    applyActive();
+  });
+
+  const colors = $<HTMLInputElement>('#tk-colors');
+  colors.addEventListener('change', () => root.classList.toggle('no-colors', !colors.checked));
+
+  root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+    inputs.text.value = b.dataset.preset!;
+    S = fromText(inputs.text.value);
+    pinned = null; chunkSel = -1;
+    renderAll();
+  }));
+
+  // ---------- merge stepper ----------
+  const mg = {
+    chunks: $('#mg-chunks'), stage: $('#mg-stage'), log: $('#mg-log'), count: $('#mg-count'),
+    play: $<HTMLButtonElement>('#mg-play'),
+  };
+  let chunkSel = -1, chunkKey = '';
+  let steps: ReturnType<Vocab['mergeSteps']> = [];
+  let chunkBytes = new Uint8Array(0);
+  let stepIdx = 0;
+  let timer = 0;
+
+  function selectChunkOfToken(tok: number) {
+    if (!S.tokens || tok < 0) return;
+    const t = S.tokens[tok];
+    if (t && t.chunk >= 0) { chunkSel = t.chunk; refreshMerges(true); }
+  }
+
+  function defaultChunk(): number {
+    let best = 0, bestN = -1;
+    S.chunks.slice(0, 80).forEach((c, i) => {
+      const n = vocab!.mergeSteps(utf8.encode(c.text)).length;
+      if (n > bestN) { bestN = n; best = i; }
+    });
+    return best;
+  }
+
+  function refreshMerges(force = false) {
+    if (!vocab || !S.chunks.length) {
+      mg.chunks.innerHTML = `<span class="muted">${vocab ? 'Type some text to see its chunks.' : 'Loading vocabulary…'}</span>`;
+      mg.stage.innerHTML = ''; mg.log.innerHTML = ''; mg.count.textContent = '';
+      return;
+    }
+    const keyNow = chunkSel >= 0 && S.chunks[chunkSel] ? S.chunks[chunkSel].text : '';
+    if (chunkSel < 0 || !S.chunks[chunkSel] || (!force && keyNow !== chunkKey)) chunkSel = defaultChunk();
+    const chunk = S.chunks[chunkSel];
+    const changed = force || chunk.text !== chunkKey;
+    chunkKey = chunk.text;
+
+    const shown = S.chunks.slice(0, 300);
+    mg.chunks.innerHTML = shown.map((c, i) =>
+      `<button type="button" role="option" class="cchip${i === chunkSel ? ' on' : ''}" aria-selected="${i === chunkSel}" data-chunk="${i}">${esc(showBytes(utf8.encode(c.text)))}</button>`,
+    ).join('') + (S.chunks.length > shown.length ? `<span class="muted">+${S.chunks.length - shown.length} more</span>` : '');
+    if (changed) {
+      chunkBytes = utf8.encode(chunk.text);
+      steps = vocab.mergeSteps(chunkBytes);
+      stepIdx = 0; stop();
+      mg.chunks.querySelector('.cchip.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    drawStep();
+  }
+
+  function drawStep() {
+    const st = steps[stepIdx];
+    const next = steps[stepIdx + 1];
+    const done = stepIdx === steps.length - 1;
+    mg.stage.innerHTML = st.parts.map(([s, e], i) => {
+      const b = chunkBytes.subarray(s, e);
+      const id = vocab!.rankOf(chunkBytes, s, e);
+      const cls = ['part'];
+      if (i === st.merged) cls.push('new');
+      if (next && (i === next.merged || i === next.merged + 1)) cls.push('next');
+      if (done) cls.push('final');
+      return `<div class="${cls.join(' ')}">
+        <span class="p-glyph">${esc(showBytes(b))}</span>
+        <span class="p-hex">${Array.from(b, hex).join(' ')}</span>
+        <span class="p-id">${id !== undefined ? `id ${id}` : ''}</span>
+      </div>`;
+    }).join('<span class="plus" aria-hidden="true"></span>');
+    const merges = steps.length - 1;
+    mg.count.textContent = done
+      ? `Done · ${merges} merge${merges === 1 ? '' : 's'} · ${st.parts.length} token${st.parts.length === 1 ? '' : 's'}`
+      : `Step ${stepIdx} of ${merges} · next merge has rank ${next.rank}`;
+    mg.log.innerHTML = steps.slice(1).map((s, i) => {
+      const a = s.parts[s.merged];
+      const prev = steps[i].parts;
+      const L = prev[s.merged], R = prev[s.merged + 1];
+      const show = (r: [number, number]) => esc(showBytes(chunkBytes.subarray(r[0], r[1])));
+      return `<li class="${i + 1 === stepIdx ? 'cur' : i + 1 < stepIdx ? 'past' : ''}" data-step="${i + 1}">
+        <span class="mono">${show(L)}</span> + <span class="mono">${show(R)}</span> → <b class="mono">${show(a)}</b>
+        <span class="muted">rank ${s.rank}</span></li>`;
+    }).join('') || '<li class="muted">This chunk is a single byte, so there is nothing to merge.</li>';
+    (root.querySelector('#mg-prev') as HTMLButtonElement).disabled = stepIdx === 0;
+    (root.querySelector('#mg-first') as HTMLButtonElement).disabled = stepIdx === 0;
+    (root.querySelector('#mg-next') as HTMLButtonElement).disabled = done;
+    (root.querySelector('#mg-last') as HTMLButtonElement).disabled = done;
+    mg.play.disabled = merges === 0;
+  }
+
+  function go(i: number) { stepIdx = Math.max(0, Math.min(steps.length - 1, i)); drawStep(); }
+  function stop() { clearInterval(timer); timer = 0; mg.play.textContent = 'Play'; }
+  mg.play.addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    if (stepIdx === steps.length - 1) go(0);
+    mg.play.textContent = 'Pause';
+    timer = window.setInterval(() => { if (stepIdx >= steps.length - 1) stop(); else go(stepIdx + 1); }, reduced ? 1400 : 800);
+  });
+  root.querySelector('#mg-first')!.addEventListener('click', () => { stop(); go(0); });
+  root.querySelector('#mg-prev')!.addEventListener('click', () => { stop(); go(stepIdx - 1); });
+  root.querySelector('#mg-next')!.addEventListener('click', () => { stop(); go(stepIdx + 1); });
+  root.querySelector('#mg-last')!.addEventListener('click', () => { stop(); go(steps.length - 1); });
+  mg.log.addEventListener('click', (e) => {
+    const li = (e.target as HTMLElement).closest<HTMLElement>('[data-step]');
+    if (li) { stop(); go(Number(li.dataset.step)); }
+  });
+  mg.chunks.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-chunk]');
+    if (b) { chunkSel = Number(b.dataset.chunk); refreshMerges(true); }
+  });
+
+  // ---------- boot ----------
+  const first = root.querySelector<HTMLButtonElement>('[data-preset]')!;
+  inputs.text.value = first.dataset.preset!;
+  S = fromText(inputs.text.value);
+  renderAll();
+  loadVocab().then((v) => {
+    vocab = v;
+    S = S.source === 'bytes' ? fromBytes(Array.from(S.bytes)) : fromText(S.text);
+    renderAll();
+  }).catch(() => {
+    inputs.tokens.placeholder = 'Could not load the vocabulary. Reload to try again.';
+  });
+</script>
+
+<style>
+  .page {
+    position: relative;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(4.5rem, 9vh, 6.5rem) var(--page-padding);
+    background:
+      radial-gradient(circle at 92% 4%, rgba(200, 255, 62, 0.18) 0%, transparent 40%),
+      var(--bg);
+  }
+  .brand { display: inline-flex; align-items: center; gap: 0.6em; }
+  .brand-mark { width: 1.6em; height: 1em; fill: var(--ink); }
+  .ital { font-style: italic; font-weight: 400; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.6em; }
+  .mono { font-family: var(--font-mono); }
+
+  .page-content { position: relative; z-index: 2; max-width: 1100px; width: 100%; margin: 0 auto; }
+  .page-title {
+    font-family: var(--font-serif); font-weight: 900;
+    font-size: clamp(2rem, 6vw, 4.5rem); line-height: 0.94; letter-spacing: -0.03em;
+    margin: clamp(1rem, 2.5vh, 1.6rem) 0 clamp(0.8rem, 2vh, 1.2rem);
+    font-variation-settings: "opsz" 144; max-width: 16ch;
+  }
+  .page-lede {
+    font-family: var(--font-serif); font-style: italic; font-weight: 300;
+    font-size: var(--tagline-size); line-height: 1.5; color: var(--muted); max-width: 62ch;
+  }
+
+  /* Toolbar */
+  .toolbar { margin-top: clamp(1.4rem, 3vh, 2.2rem); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem 1.4rem; }
+  .presets { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+  .mono-cap { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); margin-right: 0.3rem; }
+  .chip {
+    font-family: var(--font-mono); font-size: clamp(0.7rem, 0.95vw, 0.8rem); color: var(--ink);
+    background: var(--bg); border: 1px solid var(--rule); padding: 0.35rem 0.65rem; cursor: pointer;
+    transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
+  }
+  .chip:hover:not(:disabled) { background: var(--acid-soft); border-color: var(--ink); }
+  .chip:disabled { opacity: 0.35; cursor: default; }
+  .toggle { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); cursor: pointer; }
+  .toggle input { accent-color: var(--ink); width: 1rem; height: 1rem; }
+
+  /* Stats */
+  .statbar { display: flex; flex-wrap: wrap; gap: 0.6rem clamp(1.2rem, 3.5vw, 2.6rem); margin-top: 1rem; padding: 0.8rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .stat { display: flex; flex-direction: column; gap: 0.1rem; }
+  .stat-n { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.4rem, 3vw, 2.2rem); line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat-l { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+
+  /* Panels */
+  .panels { display: flex; flex-direction: column; gap: 0.9rem; margin-top: 1.2rem; }
+  .panel { border: 1px solid var(--rule); background: rgba(236, 229, 215, 0.55); }
+  .panel:focus-within { border-color: var(--ink); }
+  .panel-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.2rem 0.7rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--rule); }
+  .panel-n { font-family: var(--font-mono); font-size: var(--label-size); color: var(--acid-deep); letter-spacing: 0.1em; }
+  .panel-name { font-family: var(--font-serif); font-weight: 700; font-size: clamp(1rem, 1.6vw, 1.2rem); }
+  .panel-sub { font-family: var(--font-mono); font-size: var(--label-size); color: var(--muted); letter-spacing: 0.06em; }
+  .scroll { max-height: min(36vh, 20rem); overflow: auto; }
+  .panel[data-panel="text"] .scroll { max-height: min(42vh, 24rem); }
+
+  /* Backdrop + transparent textarea must lay out identically */
+  .field { position: relative; }
+  .backdrop, .field textarea {
+    font-family: var(--font-mono); font-size: clamp(0.88rem, 1.25vw, 1.02rem); line-height: 1.75;
+    letter-spacing: 0; tab-size: 4; font-variant-ligatures: none;
+    white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal;
+    padding: 0.8rem 1rem; margin: 0; border: 0;
+    min-height: 4.6rem;
+  }
+  .backdrop { color: var(--ink); pointer-events: auto; }
+  .field textarea {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    background: transparent; color: transparent; caret-color: var(--ink);
+    resize: none; overflow: hidden; outline: none; z-index: 2;
+    -webkit-text-fill-color: transparent;
+  }
+  .field textarea::selection { background: rgba(22, 20, 15, 0.18); }
+  .field textarea::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); }
+
+  /* Spans are injected at runtime, so these rules are :global inside .backdrop */
+  .backdrop :global(.tk) { border-radius: 3px; transition: background-color 0.12s var(--ease), color 0.12s var(--ease); }
+  .backdrop :global(.tk.c0) { background-color: color-mix(in srgb, var(--acid) 50%, transparent); }
+  .backdrop :global(.tk.c1) { background-color: color-mix(in srgb, var(--ink) 11%, transparent); }
+  .backdrop :global(.tk.c2) { background-color: color-mix(in srgb, var(--acid-deep) 30%, transparent); }
+  .backdrop :global(.tk.c3) { background-color: color-mix(in srgb, var(--muted) 24%, transparent); }
+  .backdrop :global(.tk.c4) { background-color: color-mix(in srgb, var(--acid) 24%, transparent); }
+  .backdrop :global(.tk.split) { background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--ink) 22%, transparent) 4px 6px); }
+  .backdrop :global(.tk.unknown) { background-color: transparent; text-decoration: line-through; color: var(--muted); }
+  .page-content.no-colors .backdrop :global(.tk:not(.hl)) { background-color: transparent; background-image: none; }
+  .backdrop :global(.tk.hl) { background-color: var(--ink); color: var(--acid); outline: 1px solid var(--ink); }
+  .backdrop :global(.tk.hl.split) { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(200, 255, 62, 0.3) 4px 6px); }
+  .backdrop :global(.hl-char) { background-color: var(--acid); color: var(--ink); border-radius: 2px; }
+  .backdrop :global(.hl-byte) { outline: 2px solid var(--acid-deep); outline-offset: 1px; }
+  .backdrop :global(.inv) { text-decoration: underline wavy var(--muted); }
+  .backdrop :global(.bad) { color: var(--muted); text-decoration: line-through; }
+
+  .panel-note { font-family: var(--font-mono); font-size: var(--label-size); color: var(--ink-soft); padding: 0.5rem 1rem; border-top: 1px dashed var(--rule); line-height: 1.5; }
+  .panel-note :global(.linkish) { font: inherit; background: none; border: 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--acid-deep); text-underline-offset: 3px; cursor: pointer; padding: 0; }
+
+  /* Inspector */
+  .inspector {
+    position: sticky; bottom: 0.6rem; z-index: 5; margin-top: 0.9rem;
+    display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.6rem 1.4rem; align-items: start;
+    background: var(--bg); border: 1px solid var(--ink); padding: 0.8rem 1rem;
+    box-shadow: 0 10px 30px -18px rgba(22, 20, 15, 0.6);
+  }
+  .pinned .inspector { border-color: var(--acid-deep); box-shadow: 0 0 0 2px var(--acid), 0 10px 30px -18px rgba(22, 20, 15, 0.6); }
+  .insp-card :global(.insp-label) { display: block; font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.25rem; }
+  .insp-card :global(.insp-big) { font-family: var(--font-mono); font-size: clamp(1.1rem, 2vw, 1.5rem); line-height: 1.2; white-space: pre; overflow-x: auto; }
+  .insp-card :global(.insp-hint) { font-size: clamp(0.8rem, 1vw, 0.9rem); color: var(--muted); line-height: 1.45; margin-top: 0.25rem; max-width: 52ch; }
+  .insp-card :global(.insp-hint.warn) { color: var(--ink-soft); }
+  .insp-card :global(dl) { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.7rem; margin-top: 0.35rem; font-size: clamp(0.78rem, 1vw, 0.88rem); }
+  .insp-card :global(dt) { font-family: var(--font-mono); color: var(--muted); text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.08em; padding-top: 0.1em; }
+  .insp-card :global(dd) { font-family: var(--font-mono); overflow-wrap: anywhere; }
+  .insp-card :global(.bits) { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; }
+  .insp-card :global(.bits small) { color: var(--muted); }
+  .insp-card :global(.bits .pre) { color: var(--ink); background: var(--acid-soft); }
+  .pin { align-self: center; }
+
+  /* Merges */
+  .merges { margin-top: clamp(2.4rem, 6vh, 4rem); }
+  .sec-title { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.5rem, 3.4vw, 2.6rem); letter-spacing: -0.025em; line-height: 1; margin: 0.8rem 0 0.6rem; }
+  .sec-lede { font-size: var(--body-size); color: var(--muted); line-height: 1.6; max-width: 72ch; }
+  .sec-lede strong { color: var(--ink); font-weight: 600; }
+  .chunks { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.9rem 0 0.6rem; scrollbar-width: thin; }
+  .chunks :global(.cchip) {
+    flex: none; font-family: var(--font-mono); font-size: 0.82rem; white-space: pre;
+    background: var(--bg-warm); border: 1px solid transparent; padding: 0.3rem 0.5rem; cursor: pointer; color: var(--ink);
+  }
+  .chunks :global(.cchip:hover) { border-color: var(--rule); }
+  .chunks :global(.cchip.on) { background: var(--ink); color: var(--acid); }
+  .stage {
+    display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem 0.25rem;
+    padding: 1.1rem; border: 1px solid var(--rule); background: rgba(236, 229, 215, 0.55); min-height: 6.5rem;
+  }
+  .stage :global(.part) {
+    display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
+    border: 1px solid var(--ink); background: var(--bg); padding: 0.45rem 0.6rem; min-width: 3rem;
+  }
+  .stage :global(.part.next) { border-style: dashed; background: var(--acid-soft); }
+  .stage :global(.part.new) { background: var(--acid); animation: pop 0.35s var(--ease-expo); }
+  .stage :global(.part.final) { background: var(--ink); color: var(--acid); }
+  .stage :global(.part.final .p-hex), .stage :global(.part.final .p-id) { color: var(--bg-warm); }
+  .stage :global(.p-glyph) { font-family: var(--font-mono); font-size: clamp(1rem, 1.8vw, 1.35rem); white-space: pre; }
+  .stage :global(.p-hex) { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); }
+  .stage :global(.p-id) { font-family: var(--font-mono); font-size: 0.66rem; color: var(--muted); letter-spacing: 0.04em; }
+  .stage :global(.plus) { width: 0.25rem; }
+  @keyframes pop { from { transform: scale(0.85); } to { transform: scale(1); } }
+  .mg-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.8rem; }
+  .mg-controls .play { min-width: 5.2rem; }
+  .mg-count { font-family: var(--font-mono); font-size: var(--label-size); color: var(--ink-soft); margin-left: 0.6rem; letter-spacing: 0.04em; }
+  .mg-log { margin-top: 0.9rem; padding-left: 1.6rem; display: grid; gap: 0.2rem; font-size: clamp(0.82rem, 1.05vw, 0.92rem); max-height: 16rem; overflow: auto; }
+  .mg-log :global(li) { cursor: pointer; color: var(--muted); line-height: 1.5; }
+  .mg-log :global(li .mono) { white-space: pre; background: var(--bg-warm); padding: 0 0.2rem; color: var(--ink); }
+  .mg-log :global(li.past) { color: var(--ink-soft); }
+  .mg-log :global(li.cur) { color: var(--ink); }
+  .mg-log :global(li.cur b) { background: var(--acid); }
+
+  /* Notes */
+  .notes { margin-top: clamp(2.4rem, 6vh, 4rem); border-left: 2px solid var(--acid-deep); padding-left: clamp(1rem, 2vw, 1.4rem); }
+  .notes ul { list-style: none; display: grid; gap: 0.7rem; margin-top: 0.8rem; max-width: 72ch; }
+  .notes li { font-size: var(--body-size); color: var(--muted); line-height: 1.55; }
+  .notes strong { color: var(--ink); font-weight: 600; }
+
+
+  @media (max-width: 720px) {
+    .inspector { grid-template-columns: 1fr; position: static; }
+    .scroll { max-height: 34vh; }
+    .page-lede { max-width: none; }
+  }
+</style>
