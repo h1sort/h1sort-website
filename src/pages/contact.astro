@@ -12,6 +12,7 @@ const channels = [
 ---
 
 <Base
+  swarm="ring"
   title="Contact · Carlos Alberto Haro"
   description="Get in touch with Carlos Alberto Haro: email, LinkedIn, GitHub, X, and a downloadable CV."
   path="/contact"
@@ -67,10 +68,7 @@ const channels = [
     flex-direction: column;
     justify-content: center;
     padding: clamp(4.5rem, 9vh, 6.5rem) var(--page-padding);
-    background:
-      radial-gradient(circle at 90% 10%, rgba(200, 255, 62, 0.24) 0%, transparent 44%),
-      radial-gradient(circle at 4% 98%, rgba(200, 255, 62, 0.12) 0%, transparent 46%),
-      var(--bg);
+    background: transparent;
   }
   .brand { display: inline-flex; align-items: center; gap: 0.6em; }
   .brand-mark { width: 1.6em; height: 1em; fill: var(--ink); }
@@ -78,7 +76,7 @@ const channels = [
   .contact-content { position: relative; z-index: 2; max-width: 60ch; }
   .contact-title {
     font-family: var(--font-serif);
-    font-weight: 900;
+    font-weight: 500;
     font-size: var(--display-size);
     line-height: 0.92;
     letter-spacing: -0.03em;

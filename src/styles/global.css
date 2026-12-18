@@ -8,23 +8,23 @@
    Retheme the whole site by editing these :root variables.
    ================================================================ */
 :root {
-  /* Colors */
-  --bg: #f1ece1;
-  --bg-warm: #ede6d6;
-  --ink: #16140f;
-  --ink-soft: #2a261d;
-  --muted: #6f6a5e;
-  --muted-soft: #9a9385;
-  --acid: #c8ff3e;
-  --acid-deep: #a8e01f;
-  --acid-soft: rgba(200, 255, 62, 0.18);
-  --rule: rgba(22, 20, 15, 0.18);
-  --card: #ece5d7;
+  /* Colors · ai4data "swarm" in light: white paper, black ink, one yellow accent */
+  --bg: #fafaf8;
+  --bg-warm: #f0f0ec;
+  --ink: #0c0c0c;
+  --ink-soft: #262626;
+  --muted: #5e5e5a;
+  --muted-soft: #93938d;
+  --acid: #f5c542;
+  --acid-deep: #b38600;
+  --acid-soft: rgba(245, 197, 66, 0.22);
+  --rule: rgba(12, 12, 12, 0.14);
+  --card: rgba(255, 255, 255, 0.82);
 
-  /* Typography */
-  --font-serif: 'Fraunces', 'Times New Roman', serif;
+  /* Typography: neo-grotesk display and body, mono labels */
+  --font-serif: 'Helvetica Neue', Helvetica, Inter, Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
-  --font-body: 'Work Sans', system-ui, sans-serif;
+  --font-body: 'Helvetica Neue', Helvetica, Inter, Arial, sans-serif;
 
   /* Sizes (clamped — never fixed) */
   --page-padding: clamp(1.5rem, 4vw, 4rem);
@@ -54,7 +54,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
-  font-feature-settings: "ss01", "ss02";
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -88,7 +88,8 @@ img, svg, canvas { display: block; max-width: 100%; }
   text-transform: uppercase;
   color: var(--ink);
   background: var(--acid);
-  padding: clamp(0.35rem, 0.8vh, 0.6rem) clamp(0.7rem, 1.2vw, 1rem);
+  border-radius: 999px;
+  padding: clamp(0.35rem, 0.8vh, 0.55rem) clamp(0.8rem, 1.3vw, 1.1rem);
 }
 
 .mono-label {
@@ -179,13 +180,14 @@ html.js .reveal.is-visible { opacity: 1; transform: translateY(0); }
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--ink);
-  border: 1px solid var(--ink);
-  padding: clamp(0.55rem, 1.2vh, 0.8rem) clamp(1rem, 1.6vw, 1.4rem);
-  background: transparent;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: clamp(0.6rem, 1.2vh, 0.85rem) clamp(1.1rem, 1.8vw, 1.6rem);
+  background: var(--card);
   cursor: pointer;
   transition: background 0.35s var(--ease), color 0.35s var(--ease), transform 0.35s var(--ease);
 }
-.btn:hover { background: var(--acid); transform: translateY(-2px); }
+.btn:hover { background: var(--acid); border-color: var(--acid); transform: translateY(-2px); }
 .btn .arrow { transition: transform 0.35s var(--ease); }
 .btn:hover .arrow { transform: translateX(4px); }
 

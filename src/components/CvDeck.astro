@@ -335,10 +335,7 @@ const contact = [
     scroll-snap-align: start;
     display: flex; flex-direction: column; justify-content: center;
     overflow: hidden;
-    background:
-      radial-gradient(circle at 88% 8%, rgba(200, 255, 62, 0.18) 0%, transparent 44%),
-      radial-gradient(circle at 4% 96%, rgba(200, 255, 62, 0.10) 0%, transparent 46%),
-      var(--bg);
+    background: transparent;
   }
   .slide--dark {
     background:
@@ -363,7 +360,7 @@ const contact = [
   .slide-num {
     position: absolute; z-index: 1;
     top: clamp(1rem, 3vh, 2.5rem); right: var(--page-padding);
-    font-family: var(--font-serif); font-style: italic; font-weight: 900;
+    font-family: var(--font-serif); font-style: italic; font-weight: 500;
     font-size: clamp(4rem, 13vw, 12rem); line-height: 1;
     letter-spacing: -0.04em; color: rgba(168, 224, 31, 0.45);
     user-select: none; pointer-events: none;
@@ -372,7 +369,7 @@ const contact = [
 
   /* ---- Slide 1 title ---- */
   .title-name {
-    font-family: var(--font-serif); font-weight: 900;
+    font-family: var(--font-serif); font-weight: 500;
     font-size: var(--display-large); line-height: 0.88;
     letter-spacing: -0.035em; margin: clamp(1rem, 2.5vh, 1.8rem) 0 0;
     font-variation-settings: "opsz" 144;
@@ -380,7 +377,7 @@ const contact = [
   .ital { font-style: italic; font-weight: 400; color: var(--ink); }
   .title-rule { width: clamp(40px, 6vw, 72px); height: 2px; background: var(--acid-deep); margin: clamp(1rem, 2.5vh, 1.6rem) 0; }
   .title-tagline {
-    font-family: var(--font-serif); font-style: italic; font-weight: 300;
+    font-family: var(--font-serif); font-style: normal; font-weight: 400;
     font-size: var(--tagline-size); line-height: 1.5; color: var(--muted); max-width: 42ch;
   }
   .title-tagline em { font-style: normal; font-weight: 500; color: var(--ink); }
@@ -399,12 +396,12 @@ const contact = [
 
   /* ---- Shared typography ---- */
   .heading {
-    font-family: var(--font-serif); font-weight: 900;
+    font-family: var(--font-serif); font-weight: 500;
     font-size: var(--h2, clamp(1.6rem, 4vw, 3.2rem)); line-height: 1;
     letter-spacing: -0.025em; color: inherit; margin-top: 0.6rem;
   }
   .lede {
-    font-family: var(--font-serif); font-style: italic; font-weight: 300;
+    font-family: var(--font-serif); font-style: normal; font-weight: 400;
     font-size: var(--tagline-size); line-height: 1.55; color: var(--muted); max-width: 52ch;
   }
   .lede strong { font-style: normal; font-weight: 600; color: var(--ink); }
@@ -412,7 +409,7 @@ const contact = [
   .slide--dark .lede strong { color: #fff; }
 
   .row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-  .company { font-family: var(--font-serif); font-weight: 900; font-size: clamp(1.8rem, 4.5vw, 3.4rem); letter-spacing: -0.025em; line-height: 1; }
+  .company { font-family: var(--font-serif); font-weight: 500; font-size: clamp(1.8rem, 4.5vw, 3.4rem); letter-spacing: -0.025em; line-height: 1; }
   .company-sub { font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.12em; color: var(--muted); }
   .hr { width: 100%; height: 1px; background: linear-gradient(to right, var(--acid-deep), var(--rule) 55%); }
   .role-title { font-family: var(--font-serif); font-style: italic; font-weight: 700; font-size: clamp(1.1rem, 2.4vw, 2rem); color: var(--ink); line-height: 1.15; }
@@ -434,7 +431,7 @@ const contact = [
     transition: border-color 0.3s var(--ease), transform 0.3s var(--ease);
   }
   .disc:hover { border-left-color: var(--acid-deep); transform: translateX(3px); }
-  .disc-y { font-family: var(--font-serif); font-style: italic; font-weight: 900; font-size: clamp(1.2rem, 2.4vw, 1.9rem); color: var(--acid-deep); min-width: 2.4ch; }
+  .disc-y { font-family: var(--font-serif); font-style: italic; font-weight: 500; font-size: clamp(1.2rem, 2.4vw, 1.9rem); color: var(--acid-deep); min-width: 2.4ch; }
   .disc-meta { display: flex; flex-direction: column; gap: 2px; }
   .disc-name { font-weight: 600; font-size: var(--body-size); }
   .disc-sub { font-size: clamp(0.72rem, 1vw, 0.85rem); color: var(--muted); }
@@ -452,11 +449,11 @@ const contact = [
   .card-body { font-size: clamp(0.82rem, 1.1vw, 0.98rem); color: var(--muted); line-height: 1.5; }
 
   /* ---- Slide 4 FRED ---- */
-  .project-name { font-family: var(--font-serif); font-weight: 900; font-size: clamp(3rem, 9vw, 7rem); line-height: 0.9; letter-spacing: -0.04em; color: #f4f0e6; margin-top: 0.4rem; }
+  .project-name { font-family: var(--font-serif); font-weight: 500; font-size: clamp(3rem, 9vw, 7rem); line-height: 0.9; letter-spacing: -0.04em; color: #f4f0e6; margin-top: 0.4rem; }
   .slide:not(.slide--dark) .project-name { color: var(--ink); }
   .project-full { font-family: var(--font-mono); font-size: clamp(0.8rem, 1.2vw, 1rem); letter-spacing: 0.08em; line-height: 1.6; color: rgba(239, 234, 223, 0.55); margin-top: 0.8rem; }
   .metric { display: flex; align-items: baseline; gap: 0.7rem; margin-top: clamp(1rem, 2.5vh, 1.8rem); }
-  .metric-num { font-family: var(--font-serif); font-weight: 900; font-size: clamp(2.5rem, 6vw, 4.5rem); color: var(--acid); line-height: 1; }
+  .metric-num { font-family: var(--font-serif); font-weight: 500; font-size: clamp(2.5rem, 6vw, 4.5rem); color: var(--acid); line-height: 1; }
   .metric-sub { font-size: var(--body-size); color: rgba(239, 234, 223, 0.7); max-width: 18ch; line-height: 1.3; }
   .metric-sub em { color: #fff; font-style: normal; font-weight: 600; }
   .facts { display: flex; flex-direction: column; gap: clamp(0.7rem, 1.6vh, 1.1rem); }

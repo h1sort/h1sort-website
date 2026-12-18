@@ -1313,10 +1313,7 @@ const policyData = {
     position: relative;
     min-height: 100svh;
     padding: clamp(6.5rem, 12vh, 9rem) var(--page-padding) clamp(2rem, 5vh, 4rem);
-    background:
-      radial-gradient(circle at 96% 2%, var(--acid-soft) 0%, transparent 30%),
-      radial-gradient(circle at 2% 35%, rgba(200, 255, 62, 0.09) 0%, transparent 24%),
-      var(--bg);
+    background: transparent;
   }
   .guide-rule { position: absolute; }
   .brand { display: inline-flex; align-items: center; gap: 0.6em; }
@@ -1337,7 +1334,7 @@ const policyData = {
     margin-top: clamp(1.2rem, 3vh, 2.2rem);
     font-family: var(--font-serif);
     font-size: clamp(3rem, 9.2vw, 8rem);
-    font-weight: 900;
+    font-weight: 500;
     font-variation-settings: "opsz" 144;
     letter-spacing: -0.055em;
     line-height: 0.86;
@@ -1402,7 +1399,7 @@ const policyData = {
     margin-top: 0.7rem;
     font-family: var(--font-serif);
     font-size: clamp(2.2rem, 6vw, 5.2rem);
-    font-weight: 900;
+    font-weight: 500;
     letter-spacing: -0.045em;
     line-height: 0.95;
   }
@@ -1418,7 +1415,7 @@ const policyData = {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr);
     border: 1px solid var(--ink);
-    background: rgba(236, 229, 215, 0.62);
+    background: var(--card);
   }
   .controls { display: grid; gap: 1.6rem; padding: clamp(1.5rem, 4vw, 3rem); }
   .control { display: grid; grid-template-columns: 1fr auto; gap: 0.8rem 1rem; align-items: center; }
