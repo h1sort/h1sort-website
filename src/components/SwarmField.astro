@@ -20,9 +20,19 @@ const { scene = 'swarm', opacity = 0.32, region = '0 0 1 1' } = Astro.props;
     const scene = el.dataset.scene || 'swarm';
     const base = Number(el.dataset.opacity || 0.32);
     const wide = el.dataset.region!.split(' ').map(Number);
-    const regionFor = (): Region => narrow.matches
-      ? { x: 0, y: 0, w: 1, h: 1 }
-      : { x: wide[0], y: wide[1], w: wide[2], h: wide[3] };
+    // A page can mark an empty element with data-swarm-stage; on wide screens the field is fitted
+    // to that box, so it stays centered in the free space whatever the text column measures.
+    const stage = document.querySelector<HTMLElement>('[data-swarm-stage]');
+    const regionFor = (): Region => {
+      if (narrow.matches) return { x: 0, y: 0, w: 1, h: 1 };
+      if (stage) {
+        const r = stage.getBoundingClientRect();
+        if (r.width > 40 && r.height > 40) {
+          return { x: r.left / innerWidth, y: (r.top + scrollY) / innerHeight, w: r.width / innerWidth, h: r.height / innerHeight };
+        }
+      }
+      return { x: wide[0], y: wide[1], w: wide[2], h: wide[3] };
+    };
 
     // Colors come from the theme tokens, so day / night (and the toggle) repaint the field.
     const rgb = (name: string): [number, number, number] => {
@@ -36,7 +46,10 @@ const { scene = 'swarm', opacity = 0.32, region = '0 0 1 1' } = Astro.props;
     const strength = (o: number) => (dark() ? o * 0.85 : o);
     const field = new Field(el, { n: narrow.matches ? 1100 : 2000, opacity: strength(base), region: regionFor(), ...colors() });
     addEventListener('themechange', () => { field.setColors(colors()); field.set(field.current, strength(base)); });
-    narrow.addEventListener('change', () => field.setRegion(regionFor()));
+    const refit = () => field.setRegion(regionFor());
+    narrow.addEventListener('change', refit);
+    addEventListener('resize', refit);
+    document.fonts?.ready.then(refit); // the name's web font changes the column widths
     fromText('word', 'h1sort', { size: 420, step: 6 });
 
     // The landing's sequence: each beat holds its shape, then the next one takes over.
