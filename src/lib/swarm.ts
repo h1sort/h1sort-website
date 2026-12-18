@@ -202,7 +202,7 @@ export class Field {
     this.canvas.width = w * this.dpr; this.canvas.height = h * this.dpr;
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
     const r = this.opts.region, rw = w * r.w, rh = h * r.h;
-    const s = Math.min(rw / W, rh / H) * 1.05;
+    const s = Math.min(rw / W, rh / H);
     this.view = { s, ox: w * r.x + (rw - W * s) / 2, oy: h * r.y + (rh - H * s) / 2 };
     this.clear();
   }

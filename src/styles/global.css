@@ -281,15 +281,34 @@ html.js .reveal.is-visible { opacity: 1; transform: translateY(0); }
 :root[data-theme="classic"] .btn, :root[data-theme="classic"] .acid-label { border-radius: 0; }
 :root[data-theme="classic"] body { font-feature-settings: "ss01", "ss02"; }
 
-/* Day / night switch (Base.astro) */
-.theme-toggle {
-  position: fixed; right: clamp(0.6rem, 1.6vw, 1.2rem); bottom: clamp(4.6rem, 10vh, 6.4rem); z-index: 60;
-  width: 2.4rem; height: 2.4rem; display: grid; place-items: center;
-  background: var(--card); border: 1px solid var(--rule); border-radius: 50%;
-  cursor: pointer; backdrop-filter: blur(6px);
-  transition: border-color 0.3s var(--ease), transform 0.3s var(--ease);
+/* Header pills (Base.astro): Ask Assistant + the day / night switch, centered at the top */
+.top-pills {
+  /* Full-width and centered with flex: a transform here would become the containing block
+     of the assistant's position:fixed panel and trap it inside the bar. */
+  position: fixed; top: clamp(0.5rem, 1.5vh, 1.2rem); left: 0; right: 0;
+  z-index: 120; display: flex; justify-content: center; align-items: center; gap: 0.5rem;
+  pointer-events: none;
 }
-.theme-toggle:hover { border-color: var(--ink); transform: rotate(-20deg); }
-.theme-toggle .theme-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.theme-toggle .dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--acid); }
-:root[data-theme="dark"] .theme-toggle .dot { background: transparent; box-shadow: inset -0.3rem -0.12rem 0 0 var(--acid); } /* moon */
+.top-pills > * { pointer-events: auto; }
+.theme-toggle {
+  display: inline-flex; align-items: center; gap: 0.55em;
+  font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--ink); background: color-mix(in srgb, var(--bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); border-radius: 999px;
+  padding: clamp(0.35rem, 0.9vh, 0.55rem) clamp(0.9rem, 1.5vw, 1.3rem);
+  cursor: pointer; transition: background 0.35s var(--ease), color 0.35s var(--ease), border-color 0.35s var(--ease);
+}
+.theme-toggle:hover, .theme-toggle:focus-visible { background: var(--acid); color: var(--on-acid); border-color: var(--acid); }
+.theme-icon { width: 1.15em; height: 1.15em; flex-shrink: 0; }
+.theme-icon .sun { display: none; }
+:root[data-theme="dark"] .theme-icon .sun { display: inline; }
+:root[data-theme="dark"] .theme-icon .moon { display: none; }
+
+/* Phones: the header has room for the brand on the left and the two pills on the right. */
+@media (max-width: 720px) {
+  .top-pills { justify-content: flex-end; padding-right: var(--page-padding); top: 0.8rem; }
+  .theme-toggle .theme-label { display: none; }
+  .theme-toggle { padding-left: 0.6rem; padding-right: 0.6rem; }
+  :root:not([data-theme="classic"]) .rule-top > :last-child { visibility: hidden; }
+}
