@@ -34,7 +34,7 @@ import { recent, archive } from '../data/talks.mjs';
           <li class="st reveal">
             <span class="st-date">{t.date}</span>
             <div class="st-body">
-              <div class="st-tags"><span class="tag-kind">{t.kind}</span><span class="tag-lang">{t.lang}</span></div>
+              <div class="st-tags"><span class="tag-kind">{t.kind}</span><span class="tag-lang">{t.lang === 'ES' ? 'In Spanish' : 'In English'}</span></div>
               <h3 class="st-title">{t.links.length ? <a href={t.page ?? t.links[0].href}>{t.title}</a> : t.title}</h3>
               {t.original && <span class="st-orig">Original title: “{t.original}”</span>}
               <span class="st-event">{t.event}</span>
@@ -42,7 +42,11 @@ import { recent, archive } from '../data/talks.mjs';
             </div>
             <div class="st-links">
               {t.links.length
-                ? t.links.map((l) => <a class="talk-cta" href={l.href}>{l.label} <span class="talk-arrow">→</span></a>)
+                ? t.links.map((l) => {
+                    const ext = /^https?:/.test(l.href);
+                    const label = l.label === 'Recording' && t.lang === 'ES' ? 'Recording in Spanish' : l.label;
+                    return <a class="talk-cta" href={l.href} {...(ext ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label} <span class="talk-arrow">{ext ? '↗' : '→'}</span></a>;
+                  })
                 : <span class="talk-cta muted">No public deck</span>}
             </div>
           </li>
