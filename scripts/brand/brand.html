@@ -47,7 +47,7 @@
   const dark = theme === 'dark';
   const layer = document.getElementById('layer');
   layer.className = 'layer ' + kind;
-  layer.innerHTML = kind === 'og' ? `
+  layer.innerHTML = kind === 'bare' ? '' : kind === 'og' ? `
     <div class="text">
       <span class="pill mono">Data · Analytics · AI</span>
       <h1 class="name"><span>Carlos</span><span class="last">Haro</span></h1>
@@ -59,7 +59,9 @@
       <p class="line">Talks, teaching and writing on <em>data &amp; AI</em>.</p>
       <span class="url mono">h1sort.com</span>
     </div>`;
-  const region = kind === 'og' ? { x: 0.5, y: 0.04, w: 0.52, h: 0.92 } : { x: 0.0, y: -0.06, w: 0.66, h: 1.12 };
+  const region = kind === 'og' ? { x: 0.5, y: 0.04, w: 0.52, h: 0.92 }
+    : kind === 'bare' ? { x: -0.02, y: -0.55, w: 1.04, h: 2.1 }
+    : { x: 0.0, y: -0.06, w: 0.66, h: 1.12 };
   const field = new Swarm.Field(document.getElementById('c'), {
     n: kind === 'og' ? 3200 : 2600, opacity: kind === 'og' ? 1 : (dark ? 0.62 : 0.7), region, trail: 0.7,
     bg: dark ? [10, 10, 10] : [250, 250, 248], ink: dark ? [242, 242, 239] : [12, 12, 12],

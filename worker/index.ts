@@ -70,7 +70,8 @@ type PollStatus = 'draft' | 'open' | 'closed';
 type PollKind = 'choice' | 'text';
 
 const MAX_MESSAGES = 12;
-const MAX_MESSAGE_CHARS = 1000;
+const MAX_MESSAGE_CHARS = 1000; // what a visitor may type in one message
+const MAX_HISTORY_REPLY_CHARS = 4000; // the assistant's own earlier replies, echoed back as history (512 tokens is ~2.5k chars)
 const MAX_TOKENS = 512;
 const RATE_LIMIT = 8; // requests per IP per minute (per isolate, coarse but cheap)
 const RATE_WINDOW_MS = 60_000;
@@ -90,7 +91,7 @@ const TEXT_ENCODER = new TextEncoder();
 
 const SYSTEM_PROMPT = `You are the site assistant for h1sort.com, the personal website of Carlos Alberto Haro López, AI Engineer & Technical Product Manager in Mexico City.
 
-Answer visitors' questions about Carlos: his experience, projects (FRED, ProntoGPT, RAG chatbot), CV, teaching, stack, and how to reach him. Be concise, warm, and concrete: a few sentences unless more is clearly needed. Point to site pages (like /cv/ or /cv.pdf) when useful.
+Answer visitors' questions about Carlos: his experience, projects (FRED, ProntoGPT, RAG chatbot), CV, talks and panels (what each was about, where, when, and the link to its slides), teaching and courses, stack, and how to reach him. Be concise, warm, and concrete: a few sentences unless more is clearly needed. Point to site pages (like /cv/ or /cv.pdf) when useful.
 
 FORMAT:
 - Answer in Markdown: short paragraphs, **bold** for the key fact, hyphen bullet lists when enumerating three or more things, [link text](url) when pointing to a page.
@@ -2050,10 +2051,19 @@ async function handleChat(request: Request, env: Env, ctx: ExecutionContext): Pr
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
     return json({ error: 'last message must be from the user' }, 400);
   }
-  if (messages.some((m) => m.content.length > MAX_MESSAGE_CHARS)) {
+  messages = messages.slice(-MAX_MESSAGES);
+  // The window can start on an assistant turn; the API wants the first message from the user.
+  while (messages.length && messages[0].role !== 'user') messages.shift();
+  // Only what visitors type is capped. The assistant's own replies come back as history and may be
+  // long (a list of talks with links); rejecting them made every follow-up fail with 413.
+  if (messages.some((m) => m.role === 'user' && m.content.length > MAX_MESSAGE_CHARS)) {
     return json({ error: 'message too long' }, 413);
   }
-  messages = messages.slice(-MAX_MESSAGES);
+  messages = messages.map((m) =>
+    m.role === 'assistant' && m.content.length > MAX_HISTORY_REPLY_CHARS
+      ? { ...m, content: m.content.slice(0, MAX_HISTORY_REPLY_CHARS) }
+      : m,
+  );
 
   const upstream = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
