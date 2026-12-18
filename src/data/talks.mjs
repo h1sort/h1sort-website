@@ -1,8 +1,9 @@
 // Talks shown on /talking/ and fed to the site assistant (scripts/build-chat-context.mjs).
+// Titles are in English; `original` keeps the title as given (and as it appears on the slides) when it was in Spanish.
 // 2026 stage: newest first. links point at decks on this site; an empty list shows "No public deck".
 export const recent = [
   {
-    date: '20 Nov', title: 'Hechos estilizados del mundo de la IA',
+    date: '20 Nov', title: 'Stylized facts of the AI world', original: 'Hechos estilizados del mundo de la IA',
     event: 'UDLAP · 3er Congreso Nacional de Ciencia de Datos, panel de expertos Bourbaki',
     kind: 'Panel', lang: 'ES',
     desc: 'Six regularities about generative AI adoption, jobs and work, for a panel on the job market before and after OpenAI.',
@@ -23,14 +24,14 @@ export const recent = [
     links: [{ label: 'Slides', href: '/datapub/' }],
   },
   {
-    date: '19 Oct', title: 'Tool use sin abstracciones',
+    date: '19 Oct', title: 'Tool use without abstractions', original: 'Tool use sin abstracciones',
     event: 'Claude for AI Engineers · Claude Community, Ibero',
     kind: 'Workshop', lang: 'ES',
     desc: 'A 40-minute hands-on workshop for AI engineers: write the agent loop on the Claude API without a framework, break it four ways (an orphaned tool call, max_tokens truncation, a parallel call that times out, a valid but dangerous SQL query) and fix each one in code.',
     links: [{ label: 'Slides', href: '/claude4aieng/' }],
   },
   {
-    date: '13 Oct', title: 'El futuro de los servicios financieros',
+    date: '13 Oct', title: 'The future of financial services', original: 'El futuro de los servicios financieros',
     event: 'Snowflake World Tour Ciudad de México',
     kind: 'Talk', lang: 'ES',
     desc: 'Agents with industry context and connectivity for financial services, with a live failure demo, semantic layers and evals that run like CI.',
@@ -38,14 +39,14 @@ export const recent = [
     page: '/snowflake/',
   },
   {
-    date: '1 Oct', title: 'AI en la banca: el hoy y el mañana',
+    date: '1 Oct', title: 'AI in banking: today and tomorrow', original: 'AI en la banca: el hoy y el mañana',
     event: 'GBM AI Experience · AI & Finance',
     kind: 'Talk', lang: 'ES',
     desc: 'Where AI in banking stands today and where it is heading, for a mixed finance and data audience.',
     links: [{ label: 'Slides', href: '/gbm-ai/' }],
   },
   {
-    date: 'Summer', title: 'Fraude agéntico',
+    date: 'Summer', title: 'Agentic fraud', original: 'Fraude agéntico',
     event: 'Claude for Finance · Claude Community, hosted by Santander',
     kind: 'Talk', lang: 'ES',
     desc: 'A zoom-in on the fraud agent from Fantastic Agents: one investigation traced through the harness, opened by asking the room whether to stop a 148,000 peso transfer.',
@@ -59,8 +60,8 @@ export const recent = [
     links: [{ label: 'Slides', href: '/slides/fantastic-agents/' }],
   },
   {
-    date: 'Jun', title: 'De 0 a N: Deep Learning en producción',
-    event: 'Diplomado en IA · Universidad Autónoma de Querétaro, visit to Santander Querétaro',
+    date: 'Jun', title: 'From 0 to N: deep learning in production', original: 'De 0 a N: Deep Learning en producción',
+    event: 'AI diploma program · Universidad Autónoma de Querétaro, visit to Santander Querétaro',
     kind: 'Talk', lang: 'ES',
     desc: 'Training a model is the easy part. From notebook to production in 30 minutes: a transaction categorizer trained, deployed on AWS, exposed to an agent as a tool over MCP, and checked with evals.',
     links: [],
