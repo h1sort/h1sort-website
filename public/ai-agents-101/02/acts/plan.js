@@ -2,7 +2,7 @@
 // renumera los bloques (03→02, 04→03, 05→04, 07→05) y registra cada bloque con el Deck.act original.
 (() => {
   const ren = { '03': '02', '04': '03', '05': '04', '07': '05', '06': '06' };
-  const NEW = new Set(['c2-portada', 'c2-quiz', 'c2-hoy', 'salida', 'gmail', 'demo-politica', 'lab2', 'demo-dos', 'demo-trampa', 'gracias2']);
+  const NEW = new Set(['c2-portada', 'c2-quiz', 'c2-hoy', 'salida', 'gmail', 'demo-politica', 'lab2', 'demo-dos', 'demo-trampa', 'gracias2', 'demo-muse']);
   const fix = (s) => (typeof s.html === 'string' && !NEW.has(s.id)
     ? { ...s, html: s.html.replace(/(class="t-label">)0(\d) · /, (m, a, d) => `${a}${ren['0' + d] ?? '0' + d} · `) }
     : s);
@@ -29,15 +29,15 @@
     },
     semaforo: { time: 180 },
     reglas: { time: 120 },
-    valor: { time: 180, label: '06 · Escalar o parar' },
-    escalar: { time: 240, label: '06 · Escalar o parar' },
+    valor: { time: 120, label: '06 · Escalar o parar' },
+    escalar: { time: 180, label: '06 · Escalar o parar' },
     lunes: { time: 120, label: 'Cierre' },
   };
 
   const blocks = [
     ['Apertura', ['c2-portada', 'c2-quiz', 'c2-hoy']],
     ['01 · Repaso', ['salida']],
-    ['02 · Todo es agente', ['todo', 'gmail', 'caparazon', 'correa', 'regla']],
+    ['02 · Todo es agente', ['todo', 'gmail', 'caparazon', 'correa', 'demo-muse', 'regla']],
     ['03 · Construir', ['riemann', 'anatomia', 'boris', 'demo-politica', 'lab2', 'skill']],
     ['04 · Revisar', ['demo-dos', 'nocero', 'tecnicas', 'dorado']],
     ['05 · Seguridad', ['demo-trampa', 'inyeccion', 'semaforo', 'reglas']],

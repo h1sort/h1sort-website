@@ -60,6 +60,11 @@
     .demo-rows .q span { display: block; font-size: 27px; color: var(--dim); margin-top: 6px; }
     .demo-ask { margin-top: 30px; font-size: 40px; border-left: 3px solid var(--accent); padding-left: 28px; max-width: 1600px; }
 
+    #s-demo-muse .chips { display: flex; gap: 22px; margin-top: 30px; }
+    #s-demo-muse .chip { border: var(--stroke) solid var(--hair); border-radius: 14px; padding: 14px 22px; font: 30px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--fg); }
+    #s-demo-muse .chip small { display: block; font-family: var(--mono); font-size: 18px; letter-spacing: .18em; color: var(--faint); text-transform: uppercase; margin-bottom: 4px; }
+    #s-demo-muse .chip.ok { border-color: var(--good); }
+
     #s-lab2 ol { padding-left: 0; list-style: none; counter-reset: l; margin: 0; max-width: 1240px; }
     #s-lab2 ol li { counter-increment: l; display: grid; grid-template-columns: 70px 1fr; padding: 16px 0; border-top: 2px solid var(--hair); font-size: 36px; }
     #s-lab2 ol li:last-child { border-bottom: 2px solid var(--hair); }
@@ -121,11 +126,11 @@
         <h2 class="t-title">Hoy</h2>
         <ul class="hy">
           <li><span class="n">01</span><span>Repaso: por qué escribir cuesta más que leer</span><span class="m">5 min</span></li>
-          <li><span class="n">02</span><span>Todo es agente: cuánta correa le das</span><span class="m">12 min</span></li>
+          <li><span class="n">02</span><span>Todo es agente: tres perillas<span class="d">demo</span></span><span class="m">16 min</span></li>
           <li><span class="n">03</span><span>Construir: contexto, vueltas y skills<span class="d">demo + lab</span></span><span class="m">25 min</span></li>
           <li><span class="n">04</span><span>Revisar lo que contesta<span class="d">demo</span></span><span class="m">14 min</span></li>
           <li><span class="n">05</span><span>Seguridad<span class="d">demo</span></span><span class="m">12 min</span></li>
-          <li><span class="n">06</span><span>Cuándo escalar y cuándo parar</span><span class="m">7 min</span></li>
+          <li><span class="n">06</span><span>Cuándo escalar y cuándo parar</span><span class="m">4 min</span></li>
         </ul>`,
     },
     {
@@ -178,6 +183,25 @@
           <li data-step="2"><span class="r">03 · Una vuelta más</span><span class="q"><code>¿Y si soy director y voy con un cliente?</code><span>¿Encuentra la excepción o se queda con la regla general?</span></span></li>
         </ul>
         ${window.agentBadge('contexto', 'lo que el modelo lee')}`,
+    },
+    {
+      id: 'demo-muse',
+      title: 'Demo: boletos de cine con un agente',
+      time: 300,
+      particles: { shape: 'loop', opacity: 0.08 },
+      html: `
+        <div class="demo-tag">DEMO EN VIVO</div>
+        <h2 class="t-title">Boletos de cine, con un agente</h2>
+        <ul class="demo-rows">
+          <li><span class="r">01 · La sala escoge</span><span class="q">Película, cine y horario.<span>Ustedes deciden; yo solo escribo.</span></span></li>
+          <li data-step="1"><span class="r">02 · El encargo</span><span class="q"><code>Busca dos boletos para ___ mañana después de las 8 pm en ___. Compara funciones y déjalos listos, pero no pagues sin preguntarme.</code></span></li>
+          <li data-step="2"><span class="r">03 · Qué ver</span><span class="q">El navegador en pantalla: qué abre, qué compara y dónde se detiene.</span></li>
+        </ul>
+        <div class="chips" data-step="2">
+          <div class="chip"><small>Herramientas</small>un navegador</div>
+          <div class="chip"><small>Vueltas</small>muchas</div>
+          <div class="chip ok"><small>Quién aprueba</small>tú, antes de pagar</div>
+        </div>`,
     },
     {
       id: 'lab2',
