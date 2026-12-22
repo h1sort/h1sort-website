@@ -1,15 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
+import { presets } from '../data/tokenizer-presets.mjs';
 
-const presets = [
-  { label: 'Spanish vs English', text: 'El pingüino comió piña en la montaña.\nThe penguin ate pineapple on the mountain.' },
-  { label: 'Emoji', text: '🦧 + 🍌 = 🎉\n👨‍👩‍👧 is one emoji made of five code points.\n🇲🇽 is two letters in disguise.' },
-  { label: 'Japanese', text: '東京で寿司を食べました。とても美味しかったです。' },
-  { label: 'Numbers', text: '1234567 vs 1,234,567 vs 3.14159\n2026-12-18 · $1,299.00 · 0.5%' },
-  { label: 'Spaces & case', text: 'hello Hello HELLO\n hello  hello\thello\nhello\n' },
-  { label: 'Code', text: 'def square(x):\n    return x ** 2\n\nprint(square(12))' },
-  { label: 'Strawberry', text: "How many r's are in strawberry?\ns t r a w b e r r y" },
-];
 
 const stats = [
   { id: 'chars', l: 'characters' },
@@ -141,7 +133,8 @@ const notes = [
 </Base>
 
 <script>
-  import { loadVocab, charsOf, walkUtf8, hex, showBytes, byteRole, VOCAB_NAME, type Vocab, type Token, type Chunk } from '../lib/tokenizer';
+  import { Vocab, loadVocab, charsOf, walkUtf8, hex, showBytes, byteRole, VOCAB_NAME, SPECIAL_TOKENS, type Token, type Chunk } from '../lib/tokenizer';
+  import fallback from '../data/tokenizer-fallback.json';
 
   type Src = 'text' | 'bytes' | 'tokens';
   interface Ch { cp: number; text: string; start: number; end: number; u16: number; valid: boolean }
@@ -154,7 +147,6 @@ const notes = [
     unknown: number[];        // token positions whose id is not in the vocabulary
     canonicalIds: number[] | null; // set when typed ids differ from how the text would be encoded
     chunks: Chunk[];          // pre-split chunks of the canonical encoding of `text`
-    chunkTokens: Token[];     // canonical tokens (for chunk lookups)
   }
 
   const root = document.getElementById('tk-root')!;
@@ -175,7 +167,9 @@ const notes = [
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const utf8 = new TextEncoder();
 
-  let vocab: Vocab | null = null;
+  // Starts on the bundled subset, which covers the example texts, until the full vocabulary arrives.
+  let vocab = Vocab.fromFallback(fallback);
+  let load: 'loading' | 'ready' | 'failed' = 'loading';
   let S: State;
   let rawTokens = '';  // what the user typed in the tokens panel while it is the source
   let rawBytes = '';
@@ -218,7 +212,7 @@ const notes = [
     return { text, chars };
   }
   function canonical(text: string) {
-    if (!vocab) return { chunks: [] as Chunk[], tokens: [] as Token[] };
+    if (!vocab.covers(text)) return null;
     const e = vocab.encode(text);
     return { chunks: e.chunks, tokens: e.tokens };
   }
@@ -228,7 +222,7 @@ const notes = [
     return {
       source: 'text', text, bytes: utf8.encode(text),
       chars: charsOf(text).map((x) => ({ ...x, valid: true })),
-      tokens: vocab ? c.tokens : null, unknown: [], canonicalIds: null, chunks: c.chunks, chunkTokens: c.tokens,
+      tokens: c?.tokens ?? null, unknown: [], canonicalIds: null, chunks: c?.chunks ?? [],
     };
   }
   function fromBytes(arr: number[]): State {
@@ -236,7 +230,7 @@ const notes = [
     const { text, chars } = charsFromBytes(bytes);
     const c = canonical(text);
     let tokens: Token[] | null = null;
-    if (vocab) {
+    if (c) {
       if (chars.every((x) => x.valid)) tokens = c.tokens;
       else {
         // Invalid bytes became U+FFFD in the text; map token ranges back onto the bytes as typed.
@@ -250,18 +244,18 @@ const notes = [
         tokens = c.tokens.map((t) => ({ ...t, start: toSrc(t.start), end: toSrc(t.end) }));
       }
     }
-    return { source: 'bytes', text, bytes, chars, tokens, unknown: [], canonicalIds: null, chunks: c.chunks, chunkTokens: c.tokens };
+    return { source: 'bytes', text, bytes, chars, tokens, unknown: [], canonicalIds: null, chunks: c?.chunks ?? [] };
   }
   function fromIds(ids: number[]): State {
-    const d = vocab!.decode(ids);
+    const d = vocab.decode(ids);
     const { text, chars } = charsFromBytes(d.bytes);
     const c = canonical(text);
-    const typed = ids.join(','), canon = c.tokens.map((t) => t.id).join(',');
+    const typed = ids.join(','), canon = c?.tokens.map((t) => t.id).join(',');
     const clean = !d.unknown.length && chars.every((x) => x.valid);
     return {
       source: 'tokens', text, bytes: d.bytes, chars, tokens: d.tokens, unknown: d.unknown,
-      canonicalIds: clean && typed !== canon ? c.tokens.map((t) => t.id) : null,
-      chunks: c.chunks, chunkTokens: c.tokens,
+      canonicalIds: c && clean && typed !== canon ? c.tokens.map((t) => t.id) : null,
+      chunks: c?.chunks ?? [],
     };
   }
 
@@ -360,8 +354,9 @@ const notes = [
     if (S.source !== 'text') inputs.text.value = S.text;
     if (S.source !== 'bytes') inputs.bytes.value = Array.from(S.bytes, hex).join(' ');
     if (S.source !== 'tokens') inputs.tokens.value = S.tokens ? S.tokens.map((t) => t.id).join(' ') : '';
-    if (!vocab) inputs.tokens.placeholder = `Loading the ${VOCAB_NAME} vocabulary (about 1 MB)…`;
-    inputs.tokens.readOnly = !vocab;
+    inputs.tokens.placeholder = S.tokens ? '' : load === 'failed'
+      ? 'Not available for this text without the full vocabulary.'
+      : `Loading the ${VOCAB_NAME} vocabulary (about 1 MB)…`;
     renderText(); renderBytes(); renderTokens();
 
     const invalid = S.chars.filter((c) => !c.valid).length;
@@ -369,16 +364,23 @@ const notes = [
     const parsedBad = S.source === 'bytes' && parseHex(inputs.bytes.value).pieces.some((p) => p.bad);
     setNote('bytes', parsedBad ? 'Some input is not a pair of hex digits (0 to 9, A to F) and is ignored.' : null);
     let tnote: string | null = null;
-    if (S.source === 'tokens' && S.unknown.length) tnote = `${S.unknown.length} ID${S.unknown.length > 1 ? 's are' : ' is'} not in ${VOCAB_NAME} (0 to ${(vocab!.size - 1).toLocaleString('en-US')}) and decode${S.unknown.length > 1 ? '' : 's'} to nothing.`;
+    const special = S.unknown.map((i) => S.tokens![i].id).find((id) => SPECIAL_TOKENS[id]);
+    if (special !== undefined) tnote = `${special} is <b>${esc(SPECIAL_TOKENS[special])}</b>, a special token: a control marker with a reserved ID. Text never encodes to it, so it decodes to nothing here.`;
+    else if (S.unknown.length && load === 'ready') tnote = `${S.unknown.length} ID${S.unknown.length > 1 ? 's are' : ' is'} not in ${VOCAB_NAME} (0 to ${(vocab.size - 1).toLocaleString('en-US')}) and decode${S.unknown.length > 1 ? '' : 's'} to nothing.`;
     else if (S.canonicalIds) tnote = `Valid, but not how ${VOCAB_NAME} would encode this text. Re-encoding gives <b>${S.canonicalIds.length}</b> tokens instead of ${S.tokens!.length}. <button type="button" class="linkish" id="tk-reencode">Re-encode</button>`;
+    if (load === 'failed') {
+      tnote = `${tnote ? `${tnote}<br>` : ''}The full vocabulary could not be downloaded; some networks block it. The examples above still work with a small built-in copy, but other text${S.source === 'tokens' ? ' and IDs' : ''} may not. <button type="button" class="linkish" id="tk-retry">Try again</button>`;
+    }
     setNote('tokens', tnote);
-    document.getElementById('tk-reencode')?.addEventListener('click', () => { S = fromText(S.text); renderAll(); });
+    document.getElementById('tk-reencode')?.addEventListener('click', () => { S = fromText(S.text); caret = null; renderAll(); });
+    document.getElementById('tk-retry')?.addEventListener('click', loadFull);
 
+    const missing = load === 'failed' ? '·' : '…';
     stat('chars', S.chars.length.toLocaleString('en-US'));
     stat('bytes', S.bytes.length.toLocaleString('en-US'));
-    stat('tokens', S.tokens ? S.tokens.length.toLocaleString('en-US') : '…');
+    stat('tokens', S.tokens ? S.tokens.length.toLocaleString('en-US') : missing);
     stat('bpt', S.tokens && S.tokens.length ? (S.bytes.length / S.tokens.length).toFixed(2) : '·');
-    stat('chunks', vocab ? S.chunks.length.toLocaleString('en-US') : '…');
+    stat('chunks', S.tokens ? S.chunks.length.toLocaleString('en-US') : missing);
 
     if (pinned && (!S.tokens || pinned.tok >= S.tokens.length)) pinned = null;
     refreshMerges();
@@ -476,13 +478,13 @@ const notes = [
       const chunk = t.chunk >= 0 ? S.chunks[t.chunk] : null;
       tokCard.innerHTML = `
         <span class="insp-label">Token ${a.tok + 1} of ${S.tokens.length}${pinned ? ' · pinned' : ''}</span>
-        <div class="insp-big">${unknown ? '<i>not in vocabulary</i>' : esc(showBytes(b))}</div>
+        <div class="insp-big">${unknown ? `<i>${SPECIAL_TOKENS[t.id] ? esc(SPECIAL_TOKENS[t.id]) : load === 'ready' ? 'not in vocabulary' : 'not in the built-in copy'}</i>` : esc(showBytes(b))}</div>
         <dl>
           <dt>ID</dt><dd>${t.id}</dd>
           <dt>Bytes</dt><dd class="mono">${b.length ? Array.from(b, hex).join(' ') : '·'} <span class="muted">(${b.length})</span></dd>
-          ${chunk ? `<dt>Chunk</dt><dd>${esc(showBytes(utf8.encode(chunk.text)))}</dd>` : ''}
+          ${chunk ? `<dt>Chunk</dt><dd>${esc(clip(showBytes(utf8.encode(chunk.text))))}</dd>` : ''}
         </dl>`;
-    } else tokCard.innerHTML = `<span class="insp-label">Token</span><p class="insp-hint">${vocab ? 'No token here.' : 'Vocabulary still loading…'}</p>`;
+    } else tokCard.innerHTML = `<span class="insp-label">Token</span><p class="insp-hint">${S.tokens ? 'No token here.' : load === 'failed' ? 'Needs the full vocabulary.' : 'Vocabulary still loading…'}</p>`;
 
     if (a.char >= 0 && S.chars[a.char]) {
       const c = S.chars[a.char];
@@ -509,7 +511,7 @@ const notes = [
   function onInput(p: Src) {
     if (p === 'text') S = fromText(inputs.text.value);
     else if (p === 'bytes') { rawBytes = inputs.bytes.value; S = fromBytes(parseHex(rawBytes).bytes); }
-    else { if (!vocab) return; rawTokens = inputs.tokens.value; S = fromIds(parseIds(rawTokens).ids); }
+    else { rawTokens = inputs.tokens.value; S = fromIds(parseIds(rawTokens).ids); }
     pinned = null;
     renderAll();
     caret = fromCaret(p); applyActive();
@@ -520,7 +522,8 @@ const notes = [
     ta.addEventListener('input', () => onInput(p));
     const track = () => { if (document.activeElement === ta) { caret = fromCaret(p); applyActive(); } };
     ['keyup', 'click', 'focus', 'select'].forEach((ev) => ta.addEventListener(ev, track));
-    ta.addEventListener('blur', () => { caret = null; applyActive(); });
+    // The caret's token stays active after blur: emptying the inspector here would shift the page
+    // between mousedown and mouseup, and the button being clicked would miss its click.
     ta.addEventListener('mousemove', (e) => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => { hover = fromPoint(e.clientX, e.clientY); applyActive(); });
@@ -553,7 +556,7 @@ const notes = [
   root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => {
     inputs.text.value = b.dataset.preset!;
     S = fromText(inputs.text.value);
-    pinned = null; chunkSel = -1;
+    pinned = null; caret = null; chunkSel = -1;
     renderAll();
   }));
 
@@ -562,6 +565,7 @@ const notes = [
     chunks: $('#mg-chunks'), stage: $('#mg-stage'), log: $('#mg-log'), count: $('#mg-count'),
     play: $<HTMLButtonElement>('#mg-play'),
   };
+  const MAX_STEP_BYTES = 240; // longer chunks are encoded but not replayed step by step
   let chunkSel = -1, chunkKey = '';
   let steps: ReturnType<Vocab['mergeSteps']> = [];
   let chunkBytes = new Uint8Array(0);
@@ -571,22 +575,32 @@ const notes = [
   function selectChunkOfToken(tok: number) {
     if (!S.tokens || tok < 0) return;
     const t = S.tokens[tok];
-    if (t && t.chunk >= 0) { chunkSel = t.chunk; refreshMerges(true); }
+    if (!t) return;
+    let c = t.chunk;
+    if (c < 0 && t.end > t.start) {
+      // Typed IDs carry no chunk: find the one holding the token's first character. Chunk offsets are
+      // in the re-encoded text, where an invalid byte takes the 3 bytes of U+FFFD.
+      const at = charsOf(S.text)[charOfByte[t.start]]?.start ?? -1;
+      c = S.chunks.findIndex((x) => at >= x.start && at < x.end);
+    }
+    if (c >= 0) { chunkSel = c; refreshMerges(true); }
   }
 
   function defaultChunk(): number {
     let best = 0, bestN = -1;
     S.chunks.slice(0, 80).forEach((c, i) => {
-      const n = vocab!.mergeSteps(utf8.encode(c.text)).length;
+      if (c.end - c.start > MAX_STEP_BYTES) return;
+      const n = vocab.mergeSteps(utf8.encode(c.text)).length;
       if (n > bestN) { bestN = n; best = i; }
     });
     return best;
   }
 
   function refreshMerges(force = false) {
-    if (!vocab || !S.chunks.length) {
-      mg.chunks.innerHTML = `<span class="muted">${vocab ? 'Type some text to see its chunks.' : 'Loading vocabulary…'}</span>`;
+    if (!S.chunks.length) {
+      mg.chunks.innerHTML = `<span class="muted">${S.tokens ? 'Type some text to see its chunks.' : load === 'failed' ? 'Needs the full vocabulary. Try one of the examples above.' : 'Loading vocabulary…'}</span>`;
       mg.stage.innerHTML = ''; mg.log.innerHTML = ''; mg.count.textContent = '';
+      chunkKey = ''; steps = []; stop(); setControls();
       return;
     }
     const keyNow = chunkSel >= 0 && S.chunks[chunkSel] ? S.chunks[chunkSel].text : '';
@@ -597,24 +611,44 @@ const notes = [
 
     const shown = S.chunks.slice(0, 300);
     mg.chunks.innerHTML = shown.map((c, i) =>
-      `<button type="button" role="option" class="cchip${i === chunkSel ? ' on' : ''}" aria-selected="${i === chunkSel}" data-chunk="${i}">${esc(showBytes(utf8.encode(c.text)))}</button>`,
+      `<button type="button" role="option" class="cchip${i === chunkSel ? ' on' : ''}" aria-selected="${i === chunkSel}" data-chunk="${i}">${esc(clip(showBytes(utf8.encode(c.text))))}</button>`,
     ).join('') + (S.chunks.length > shown.length ? `<span class="muted">+${S.chunks.length - shown.length} more</span>` : '');
     if (changed) {
       chunkBytes = utf8.encode(chunk.text);
-      steps = vocab.mergeSteps(chunkBytes);
+      steps = chunkBytes.length > MAX_STEP_BYTES ? [] : vocab.mergeSteps(chunkBytes);
       stepIdx = 0; stop();
-      mg.chunks.querySelector('.cchip.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      // Scroll the strip only; scrollIntoView would also move the page while typing.
+      const on = mg.chunks.querySelector<HTMLElement>('.cchip.on');
+      if (on) {
+        const a = on.getBoundingClientRect(), b = mg.chunks.getBoundingClientRect();
+        if (a.left < b.left || a.right > b.right) mg.chunks.scrollBy({ left: a.left - b.left - 8, behavior: reduced ? 'auto' : 'smooth' });
+      }
     }
     drawStep();
   }
 
+  const clip = (s: string) => { const a = [...s]; return a.length > 40 ? `${a.slice(0, 40).join('')}…` : s; };
+
+  function setControls() {
+    const off = (id: string, v: boolean) => { (root.querySelector(id) as HTMLButtonElement).disabled = v; };
+    const first = stepIdx === 0, done = stepIdx >= steps.length - 1;
+    off('#mg-prev', first); off('#mg-first', first); off('#mg-next', done); off('#mg-last', done);
+    mg.play.disabled = steps.length < 2;
+  }
+
   function drawStep() {
+    if (!steps.length) {
+      mg.stage.innerHTML = `<span class="muted">This chunk is ${chunkBytes.length.toLocaleString('en-US')} bytes long, too many to replay step by step (the limit is ${MAX_STEP_BYTES}). Pick a shorter one.</span>`;
+      mg.log.innerHTML = ''; mg.count.textContent = '';
+      setControls();
+      return;
+    }
     const st = steps[stepIdx];
     const next = steps[stepIdx + 1];
     const done = stepIdx === steps.length - 1;
     mg.stage.innerHTML = st.parts.map(([s, e], i) => {
       const b = chunkBytes.subarray(s, e);
-      const id = vocab!.rankOf(chunkBytes, s, e);
+      const id = vocab.rankOf(chunkBytes, s, e);
       const cls = ['part'];
       if (i === st.merged) cls.push('new');
       if (next && (i === next.merged || i === next.merged + 1)) cls.push('next');
@@ -638,11 +672,7 @@ const notes = [
         <span class="mono">${show(L)}</span> + <span class="mono">${show(R)}</span> → <b class="mono">${show(a)}</b>
         <span class="muted">rank ${s.rank}</span></li>`;
     }).join('') || '<li class="muted">This chunk is a single byte, so there is nothing to merge.</li>';
-    (root.querySelector('#mg-prev') as HTMLButtonElement).disabled = stepIdx === 0;
-    (root.querySelector('#mg-first') as HTMLButtonElement).disabled = stepIdx === 0;
-    (root.querySelector('#mg-next') as HTMLButtonElement).disabled = done;
-    (root.querySelector('#mg-last') as HTMLButtonElement).disabled = done;
-    mg.play.disabled = merges === 0;
+    setControls();
   }
 
   function go(i: number) { stepIdx = Math.max(0, Math.min(steps.length - 1, i)); drawStep(); }
@@ -670,14 +700,19 @@ const notes = [
   const first = root.querySelector<HTMLButtonElement>('[data-preset]')!;
   inputs.text.value = first.dataset.preset!;
   S = fromText(inputs.text.value);
-  renderAll();
-  loadVocab().then((v) => {
-    vocab = v;
-    S = S.source === 'bytes' ? fromBytes(Array.from(S.bytes)) : fromText(S.text);
+  function rebuild() {
+    if (S.source === 'tokens') S = fromIds(parseIds(inputs.tokens.value).ids);
+    else if (S.source === 'bytes') S = fromBytes(Array.from(S.bytes));
+    else S = fromText(S.text);
     renderAll();
-  }).catch(() => {
-    inputs.tokens.placeholder = 'Could not load the vocabulary. Reload to try again.';
-  });
+  }
+  async function loadFull() {
+    load = 'loading';
+    renderAll();
+    try { vocab = await loadVocab(); load = 'ready'; } catch { load = 'failed'; }
+    rebuild();
+  }
+  loadFull();
 </script>
 
 <style>
