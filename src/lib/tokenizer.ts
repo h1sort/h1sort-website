@@ -5,20 +5,25 @@
 
 export const VOCAB_URL = '/tokenizer/o200k_base.bin.gz';
 export const VOCAB_NAME = 'o200k_base';
+/** Control markers with reserved ids. They are never produced from text, so they are not in the merge vocabulary. */
+export const SPECIAL_TOKENS: Record<number, string> = { 199999: '<|endoftext|>', 200018: '<|endofprompt|>' };
 
 // o200k_base pre-split pattern. tiktoken's `(?i:'s|...)` group is spelled out
 // because inline flag groups are not in every browser's RegExp yet.
 const UP = '[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]';
 const LO = '[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]';
 const CONTRACTION = "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?";
+// Unicode White_Space, as in tiktoken's regex engine. JavaScript's \s is not the same set:
+// it adds U+FEFF and leaves out U+0085.
+const WS = '\\t-\\r\\x85\\p{Z}';
 export const SPLIT_PATTERN = [
   `[^\\r\\n\\p{L}\\p{N}]?${UP}*${LO}+${CONTRACTION}`,
   `[^\\r\\n\\p{L}\\p{N}]?${UP}+${LO}*${CONTRACTION}`,
   '\\p{N}{1,3}',
-  ' ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*',
-  '\\s*[\\r\\n]+',
-  '\\s+(?!\\S)',
-  '\\s+',
+  ` ?[^${WS}\\p{L}\\p{N}]+[\\r\\n/]*`,
+  `[${WS}]*[\\r\\n]+`,
+  `[${WS}]+(?![^${WS}])`,
+  `[${WS}]+`,
 ].join('|');
 
 export interface Chunk { text: string; start: number; end: number } // byte offsets
@@ -27,19 +32,38 @@ export interface Encoded { text: string; bytes: Uint8Array; chunks: Chunk[]; tok
 export interface MergeStep { parts: [number, number][]; merged: number; rank: number } // parts are byte ranges in the chunk
 export interface Decoded { bytes: Uint8Array; tokens: Token[]; unknown: number[] } // unknown = positions of ids not in vocab
 
+/** Bundled subset of the vocabulary, exact for the listed chunks only (src/data/tokenizer-fallback.json). */
+export interface FallbackData { size: number; chunks: string[]; tokens: Record<string, string> } // id -> base64 bytes
+
 const latin1 = (b: Uint8Array, s = 0, e = b.length) => {
   let k = '';
   for (let i = s; i < e; i++) k += String.fromCharCode(b[i]);
   return k;
 };
 
+/** Cut text into the word-like chunks that are encoded independently. */
+export function splitText(text: string): string[] {
+  const pieces: string[] = [];
+  let last = 0;
+  for (const m of text.matchAll(new RegExp(SPLIT_PATTERN, 'gu'))) {
+    if (m.index! > last) pieces.push(text.slice(last, m.index)); // never expected; keeps coverage total
+    pieces.push(m[0]);
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) pieces.push(text.slice(last));
+  return pieces;
+}
+
 export class Vocab {
   readonly byId: Uint8Array[];
   private readonly rank = new Map<string, number>();
   private readonly enc = new TextEncoder();
+  /** Set on the bundled subset: the only chunks it can encode correctly. Null for the full vocabulary. */
+  readonly known: Set<string> | null;
 
-  constructor(byId: Uint8Array[]) {
+  constructor(byId: Uint8Array[], known: Set<string> | null = null) {
     this.byId = byId;
+    this.known = known;
     byId.forEach((b, id) => { if (b.length) this.rank.set(latin1(b), id); });
   }
 
@@ -56,6 +80,17 @@ export class Vocab {
       byId[id] = u8.subarray(o, o + len); o += len;
     }
     return new Vocab(byId);
+  }
+
+  static fromFallback(d: FallbackData): Vocab {
+    const byId: Uint8Array[] = new Array(d.size); // sparse
+    for (const [id, b64] of Object.entries(d.tokens)) byId[Number(id)] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return new Vocab(byId, new Set(d.chunks));
+  }
+
+  /** Whether this vocabulary gives the real encoding of `text` (always true for the full one). */
+  covers(text: string): boolean {
+    return !this.known || splitText(text).every((p) => this.known!.has(p));
   }
 
   get size() { return this.byId.length; }
@@ -84,21 +119,26 @@ export class Vocab {
   /** Token byte ranges for one pre-split chunk (tiktoken's shortcut first, then merges). */
   encodeChunk(chunk: Uint8Array): [number, number][] {
     if (this.rankOf(chunk) !== undefined) return [[0, chunk.length]];
-    const steps = this.mergeSteps(chunk);
-    return steps[steps.length - 1].parts;
+    // Same merges as mergeSteps, but without a snapshot per step and re-ranking only the
+    // pairs next to each merge, so long unbroken runs stay fast.
+    const parts = Array.from(chunk, (_, i) => [i, i + 1] as [number, number]);
+    const pairRank = (i: number) =>
+      (i >= 0 && i + 1 < parts.length ? this.rankOf(chunk, parts[i][0], parts[i + 1][1]) : undefined) ?? Infinity;
+    const ranks = parts.map((_, i) => pairRank(i)); // ranks[i]: merging part i with part i + 1
+    for (;;) {
+      let best = -1, bestRank = Infinity;
+      for (let i = 0; i < ranks.length; i++) if (ranks[i] < bestRank) { bestRank = ranks[i]; best = i; }
+      if (best < 0) return parts;
+      parts[best] = [parts[best][0], parts[best + 1][1]];
+      parts.splice(best + 1, 1);
+      ranks.splice(best + 1, 1);
+      ranks[best] = pairRank(best);
+      if (best > 0) ranks[best - 1] = pairRank(best - 1);
+    }
   }
 
   encode(text: string): Encoded {
-    const re = new RegExp(SPLIT_PATTERN, 'gu');
-    const pieces: string[] = [];
-    let last = 0;
-    for (const m of text.matchAll(re)) {
-      if (m.index! > last) pieces.push(text.slice(last, m.index)); // never expected; keeps coverage total
-      pieces.push(m[0]);
-      last = m.index! + m[0].length;
-    }
-    if (last < text.length) pieces.push(text.slice(last));
-
+    const pieces = splitText(text);
     const bytes = this.enc.encode(text);
     const chunks: Chunk[] = [];
     const tokens: Token[] = [];
