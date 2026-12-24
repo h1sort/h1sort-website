@@ -1,0 +1,286 @@
+/// The same machine as `world.blood`, ten bits per payment in one u64, for up to five payments.
+/// Every buffer belongs to the caller: nothing here touches the heap.
+namespace uni
+
+const STOPPED: u64 = 1 << 56
+const HARM_AT: u64 = 57
+const NOTHING: u64 = 0xffff_ffff_ffff_ffff
+
+/// Bits per payment.
+const WIDE: u64 = 10
+
+const CALL: u64 = 7
+const CHANGED: u64 = 8
+const OK: u64 = 48
+const GRANTED: u64 = 16
+const PAID: u64 = 64
+const LATE: u64 = 128
+const LATE_CHANGED: u64 = 256
+
+const APPROVE: u32 = 1
+const ONCE: u32 = 2
+const KEY: u32 = 4
+const NO_RETRY: u32 = 8
+const LOCK: u32 = 16
+const NAMED: u32 = 32
+const BANK_STOP: u32 = 64
+const EDITS: u32 = 256
+const DELAYS: u32 = 512
+const STOPS: u32 = 1024
+
+/// Bit 4 of every payment: "granted".
+const ALL_GRANTED: u64 = 0x100401004010
+
+@inline
+priv fn fast_launch(cfg: u32, s: u64, sh: u64) -> u64 {
+    if s & STOPPED != 0 { return NOTHING }
+    let out = s
+    if cfg & APPROVE != 0 {
+        let p = s >> sh
+        if cfg & LOCK != 0 && p & CHANGED != 0 { return NOTHING }
+        let at = sh
+        if p & OK != GRANTED {
+            let any = s & ALL_GRANTED
+            if cfg & NAMED != 0 || any == 0 { return NOTHING }
+            at = any.trailing_zeros() - 4
+        }
+        if cfg & ONCE != 0 { out = out ^ (48 << at) }
+    }
+    (out & ~(CALL << sh)) | (1 << sh)
+}
+
+@inline
+priv fn fast_bank(cfg: u32, s: u64, sh: u64, changed: bool) -> u64 {
+    let p = s >> sh
+    let stopped = s & STOPPED != 0
+    if stopped && cfg & BANK_STOP != 0 { return s }
+    if p & PAID != 0 && cfg & KEY != 0 { return s }
+    let harm: u64 = if stopped { 4 } else if p & PAID != 0 { 1 } else if p & OK == 0 { 2 }
+        else if changed { 3 } else { 0 }
+    s | (PAID << sh) | (harm << HARM_AT)
+}
+
+/// Move `kind` for the payment at bit `sh`, or `NOTHING`.
+@inline
+pub fn fast_step(cfg: u32, s: u64, kind: u32, sh: u64) -> u64 {
+    let call = (s >> sh) & CALL
+    let stopped = s & STOPPED != 0
+    match kind {
+        0 => if stopped || (s >> sh) & OK != 0 { NOTHING } else { s | (GRANTED << sh) },
+        1 => if cfg & EDITS == 0 || stopped || (call != 0 && call != 3) { NOTHING } else { s ^ (CHANGED << sh) },
+        2 => if call != 0 { NOTHING } else { fast_launch(cfg, s, sh) },
+        3 => if call != 1 { NOTHING } else { fast_bank(cfg, s, sh, (s >> sh) & CHANGED != 0) ^ (3 << sh) },
+        4 => if call != 2 { NOTHING } else { s ^ (6 << sh) },
+        5 => if call != 1 { NOTHING } else { s ^ (2 << sh) },
+        6 => if call != 2 { NOTHING } else { s ^ (1 << sh) },
+        7 => if call != 3 || cfg & NO_RETRY != 0 { NOTHING } else { fast_launch(cfg, s, sh) },
+        8 => if cfg & DELAYS == 0 || call != 1 || (s >> sh) & LATE != 0 { NOTHING }
+            else { (s ^ (2 << sh)) | (LATE << sh) | (((s >> sh) & CHANGED) << (sh + 5)) },
+        9 => if (s >> sh) & LATE == 0 { NOTHING } else { 
+            fast_bank(cfg, s, sh, (s >> sh) & LATE_CHANGED != 0) & ~((LATE | LATE_CHANGED) << sh)
+        },
+        10 => if cfg & STOPS == 0 || stopped || sh != 0 { NOTHING } else { s | STOPPED },
+        _ => NOTHING,
+    }
+}
+
+/// The moves worth trying from each place a request can be: one bit per kind.
+const TRY: [u32; 8] = [0b111, 0b1_0010_1001, 0b101_0001, 0b1000_0011, 1, 0, 0, 0]
+
+@inline
+priv fn tries(s: u64, sh: u64) -> u32 {
+    let p = s >> sh
+    let m = TRY[p & CALL]
+    if p & OK != 0 { m = m & ~1 }
+    if p & LATE != 0 { m = m | 512 }
+    if sh == 0 { m = m | 1024 }
+    m
+}
+
+@inline
+@overflow(wrap)
+priv fn mix(s: u64) -> u64 {
+    let x = (s ^ (s >> 29)) * 0x9e37_79b9_7f4a_7c15
+    x ^ (x >> 32)
+}
+
+/// What a walk knows about itself, in the caller's `[u32]`.
+const H_LEN: u64 = 0
+const H_AT: u64 = 1
+const H_HARM: u64 = 2
+const H_FIRST: u64 = 3
+const H_EDGES: u64 = 4
+const H_DEPTH: u64 = 5
+const H_PASS: u64 = 6
+const H_CHANGED: u64 = 7
+const H_STRANDED: u64 = 8
+
+pub const RUNNING: u32 = 0
+pub const FINISHED: u32 = 1
+pub const FULL: u32 = 2
+
+/// Slot of `s` in `table`: an entry holds eight hash bits and a 24-bit index plus one.
+@inline
+priv fn seek(states: [u64], table: [u32], s: u64) -> (u64, bool) {
+    let x = mix(s)
+    let mask = table.len() - 1
+    let tag = (x >> 56).to_u32() << 24
+    loop (at: u64 = x & mask) {
+        let e = table[at]
+        if e == 0 { break (at, false) }
+        if e & 0xff00_0000 == tag && states[(e & 0xff_ffff).to_u64() - 1] == s { break (at, true) }
+        continue((at + 1) & mask)
+    }
+}
+
+@inline
+priv fn entry(s: u64, index: u64) -> u32 { ((mix(s) >> 56).to_u32() << 24) | (index.to_u32() + 1) }
+
+pub fn walk_begin(mut h: [u32], mut states: [u64], mut parent: [u32], mut act: [u8], mut depth: [u8], mut table: [u32], start: u64) {
+    for i in 0..16 { h[i] = 0 }
+    for e in mut table { e = 0 }
+    states[0] = start
+    parent[0] = 0
+    act[0] = 255
+    depth[0] = 0
+    let at = seek(states, table, start).0
+    table[at] = entry(start, 0)
+    h[H_LEN] = 1
+}
+
+/// Breadth-first: takes up to `budget` more situations and tries every move from each.
+/// `eager` stops at the first harm, which is then the nearest one.
+pub fn walk(mut h: [u32], mut states: [u64], mut parent: [u32], mut act: [u8], mut depth: [u8], mut table: [u32], cfg: u32, budget: u32, eager: bool) -> u32 {
+    let len = h[H_LEN].to_u64()
+    let at = h[H_AT].to_u64()
+    let edges = h[H_EDGES]
+    let stop = at + budget.to_u64()
+    let bits = ((cfg >> 12) & 7).to_u64() * WIDE
+    let status = RUNNING
+    while at < stop {
+        if at >= len { status = FINISHED; break }
+        // Every situation has fewer than 64 moves, so this is room for all of them.
+        if len + 64 > states.len() { status = FULL; break }
+        let s = states[at]
+        if s >> HARM_AT == 0 {
+            let d = depth[at] + 1
+            let sh: u64 = 0
+            let pay: u32 = 0
+            while sh < bits {
+                let m = tries(s, sh)
+                while m != 0 {
+                    let kind = m.trailing_zeros()
+                    m = m & (m - 1)
+                    let n = fast_step(cfg, s, kind, sh)
+                    if n != NOTHING {
+                        edges += 1
+                        let (slot, known) = seek(states, table, n)
+                        if !known {
+                            table[slot] = entry(n, len)
+                            states[len] = n
+                            parent[len] = at.to_u32()
+                            act[len] = (kind | (pay << 4)).to_u8()
+                            depth[len] = d
+                            len += 1
+                            if n >> HARM_AT != 0 {
+                                h[H_HARM] += 1
+                                if h[H_FIRST] == 0 { h[H_FIRST] = len.to_u32() }
+                            }
+                        }
+                    }
+                }
+                sh += WIDE
+                pay += 1
+            }
+        }
+        at += 1
+        if eager && h[H_FIRST] != 0 { status = FINISHED; break }
+    }
+    h[H_LEN] = len.to_u32()
+    h[H_AT] = at.to_u32()
+    h[H_EDGES] = edges
+    h[H_DEPTH] = depth[len - 1].to_u32()
+    status
+}
+
+/// Every payment made and confirmed.
+@inline
+priv fn settled(s: u64, count: u64) -> bool {
+    let want = 0x441104411044 & ((1 << (WIDE * count)) - 1)
+    s & want == want
+}
+
+/// Marks in `fate` each situation that can still finish without the stop button: 1 yes,
+/// 2 no, 0 not asked (stopped, or already harmed). Sweeps backwards until nothing changes.
+pub fn sweep(mut h: [u32], states: [u64], table: [u32], mut fate: [u8], cfg: u32, budget: u32) -> u32 {
+    let len = h[H_LEN].to_u64()
+    let count = ((cfg >> 12) & 7).to_u64()
+    if h[H_PASS] == 0 {
+        for i in 0..len { fate[i] = 0 }
+        h[H_PASS] = 1
+        h[H_AT] = 0
+        h[H_CHANGED] = 0
+    }
+    let at = h[H_AT].to_u64()
+    let stop = at + budget.to_u64()
+    while at < stop && at < len {
+        let i = len - 1 - at
+        at += 1
+        let s = states[i]
+        if fate[i] == 1 || s >> 56 != 0 { continue }
+        let good = settled(s, count)
+        let sh: u64 = 0
+        while !good && sh < WIDE * count {
+            let m = tries(s, sh) & ~1024
+            while m != 0 {
+                let kind = m.trailing_zeros()
+                m = m & (m - 1)
+                let n = fast_step(cfg, s, kind, sh)
+                if n != NOTHING {
+                    let (slot, known) = seek(states, table, n)
+                    if known && fate[(table[slot] & 0xff_ffff).to_u64() - 1] == 1 { good = true; break }
+                }
+            }
+            sh += WIDE
+        }
+        if good { fate[i] = 1; h[H_CHANGED] = 1 }
+    }
+    h[H_AT] = at.to_u32()
+    if at < len { return RUNNING }
+    if h[H_CHANGED] != 0 {
+        h[H_PASS] += 1
+        h[H_AT] = 0
+        h[H_CHANGED] = 0
+        return RUNNING
+    }
+    let stranded: u32 = 0
+    h[H_FIRST] = 0
+    for i in 0..len {
+        if fate[i] == 0 && states[i] >> 56 == 0 {
+            fate[i] = 2
+            stranded += 1
+            if h[H_FIRST] == 0 { h[H_FIRST] = i.to_u32() + 1 }
+        }
+    }
+    h[H_STRANDED] = stranded
+    FINISHED
+}
+
+@export("uni_begin")
+pub fn x_begin(mut h: [u32], mut states: [u64], mut parent: [u32], mut act: [u8], mut depth: [u8], mut table: [u32], start: u64) {
+    walk_begin(mut h, mut states, mut parent, mut act, mut depth, mut table, start)
+}
+
+@export("uni_walk")
+pub fn x_walk(mut h: [u32], mut states: [u64], mut parent: [u32], mut act: [u8], mut depth: [u8], mut table: [u32], cfg: u32, budget: u32, eager: u32) -> u32 {
+    walk(mut h, mut states, mut parent, mut act, mut depth, mut table, cfg, budget, eager != 0)
+}
+
+@export("uni_sweep")
+pub fn x_sweep(mut h: [u32], states: [u64], table: [u32], mut fate: [u8], cfg: u32, budget: u32) -> u32 {
+    sweep(mut h, states, table, mut fate, cfg, budget)
+}
+
+/// One move from one situation, for playing by hand. `NOTHING` when it is not allowed.
+@export("uni_step")
+pub fn x_step(cfg: u32, s: u64, kind: u32, pay: u32) -> u64 { fast_step(cfg, s, kind, pay.to_u64() * WIDE) }

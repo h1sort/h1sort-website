@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Break the gate · Carlos Alberto Haro</title>
+<meta name="description" content="A 3D story in four nights. You approve an AI agent's payments at 3 a.m., and it goes wrong without anyone breaking a rule. Then see every way it could have gone, checked live in your browser.">
+<link rel="canonical" href="https://h1sort.com/break-the-gate/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#050304">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="h1sort">
+<meta property="og:url" content="https://h1sort.com/break-the-gate/">
+<meta property="og:title" content="Break the gate: your agent did nothing wrong">
+<meta property="og:description" content="A 3D story in four nights about AI agents, approvals and the payment nobody meant to send.">
+<meta property="og:image" content="https://h1sort.com/break-the-gate/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A glowing red wireframe cube in a dark server shaft, with the words: minus 200 dollars, the bank pays again">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://h1sort.com/break-the-gate/og.jpg">
+<link rel="preload" href="fonts/familjen-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Familjen Grotesk';font-weight:500;font-display:swap;src:url(fonts/familjen-grotesk-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Familjen Grotesk';font-weight:700;font-display:swap;src:url(fonts/familjen-grotesk-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url(fonts/jetbrains-mono-latin-500-normal.woff2) format('woff2')}
+:root{color-scheme:dark;--ink:#f3e9e2;--dim:#a8958c;--red:#ff4a36}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:#050304;color:var(--ink);font:500 16px/1.4 'Familjen Grotesk',system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+header{position:fixed;left:0;right:0;top:0;padding:10px 12px;display:flex;justify-content:space-between;pointer-events:none;font:500 14px/1 'JetBrains Mono',ui-monospace,monospace}
+header button{pointer-events:auto;min-height:44px;display:flex;gap:10px;align-items:center;color:var(--dim);padding:0 4px}header button:hover{color:var(--ink)}header button[hidden]{display:none}
+header a{pointer-events:auto;min-height:44px;display:flex;align-items:center;color:var(--dim);text-decoration:none;padding:0 4px;margin-right:auto}header a:hover{color:var(--ink)}header a[hidden]{display:none}header button#snd{margin-left:auto}#esc:not([hidden])+a{margin-left:22px}
+header kbd{font:inherit;color:var(--ink);padding:8px 9px 9px;border:1px solid #8b7b73;border-bottom-width:3px;border-radius:5px;background:#0d0a0bcc}header button:active kbd{transform:translateY(2px);border-bottom-width:1px}
+#act{position:fixed;left:16px;right:16px;bottom:max(7vh,28px);display:flex;flex-wrap:wrap;gap:12px;justify-content:center;pointer-events:none}
+#act button{pointer-events:auto;min-height:54px;padding:0 26px;border:1.5px solid #f3e9e2aa;border-radius:4px;background:#050304b8;font-size:18px;animation:in .9s both}
+#act button.red{background:var(--red);border-color:var(--red);color:#170302;font-weight:700}#act button.stop{width:132px;height:132px;border-radius:50%;font-size:30px;box-shadow:0 0 70px #ff4a3680,inset 0 -10px 24px #7a0e04}
+#act button:hover{border-color:#fff}@keyframes in{from{opacity:0;transform:translateY(10px)}}
+#act small{width:100%;text-align:center;color:var(--dim);font-size:15px;animation:in 1.4s .4s both}
+/* The panel and the monitors are drawn in 3D. These are only the hands: invisible, focusable, placed over them each frame. */
+.hands{position:fixed;inset:0;pointer-events:none}.hands>*{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;color:transparent;font-size:16px;overflow:hidden;border-radius:4px}.hands input{opacity:0;margin:0}.hands :focus-visible{outline:0}.hands>:focus-visible,.hands>:has(:focus-visible){outline:2px solid var(--ink);outline-offset:-3px}.hands[hidden]{display:none}
+#exits button{position:fixed;left:0;top:0;min-height:44px;padding:0 14px;border-left:2px solid var(--red);background:linear-gradient(90deg,#050304d9,#05030400);text-align:left;font-size:16px;white-space:nowrap}#exits button small{color:var(--dim);font-size:13px;display:block;line-height:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="gl" tabindex="-1"></canvas>
+<h1 class="sr">Break the gate</h1><header><button id="esc" hidden><kbd>esc</kbd><span id="escl"></span></button><a id="home" href="/">h1sort.com</a><button id="snd">sound on</button></header>
+<div id="exits"></div><div id="act"></div><section id="rules" class="hands" hidden aria-label="The gate's rules"></section><nav id="lobby" class="hands" hidden aria-label="Nights"></nav>
+<p class="sr" id="live" aria-live="polite"></p>
+<script>
+{
+const WASM='__WASM__'
+const $=i=>document.getElementById(i),clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),mix=(a,b,t)=>a+(b-a)*t,num=n=>n.toLocaleString('en-US')
+const add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k],sub=(a,b)=>add(a,b,-1),len=a=>Math.hypot(...a),nrm=a=>{const l=len(a)||1;return a.map(v=>v/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],mix3=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)]
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,small=matchMedia('(pointer:coarse)').matches||innerWidth<700
+const RULES=[[1,'A human must approve'],[2,'An approval works once'],[4,'Every try carries the same payment ID'],[8,'Never retry'],[16,'An approval covers one amount'],[32,'An approval covers one payment'],[64,'The bank checks the stop button']]
+const HZ=[0,256,256,1792],MANY=[1,1,2,2],SHOW=[4,5,6,7],START=[1,5,21,53]
+let level=0,rules=1,many=1,won=[],cfg=0,verdict='',X=null,mem={},P={},run=null,path=[0n],kinds=[],pts=[[0,0,0]]
+const at=(s,i)=>Number((s>>(10n*BigInt(i)))&1023n),harmOf=s=>Number(s>>57n),stopped=s=>(s>>56n&1n)===1n,cur=()=>path[path.length-1]
+
+/* ---------- Blood ---------- */
+const DRAW=small?131072:262144,TOP=small?1<<20:1<<22,KEYS=['tx','ty','tz','px','py','pz','vx','vy','vz','born']
+let cap=0
+function buffers(x){const u=(n,b)=>x.blood_alloc(n*b,16);P={h:u(16,4),S:u(TOP,8),R:u(TOP,4),A:u(TOP,1),D:u(TOP,1),T:u(TOP*2,4),F:u(TOP,1),wheel:u(15360,4),m:u(16,4),q:u(8,8),qd:u(8,1),qo:u(32,4)};for(const k of KEYS)P[k]=u(DRAW+8,4)
+ const B=x.memory.buffer;mem={h:new Uint32Array(B,P.h,16),S:new BigUint64Array(B,P.S,TOP),R:new Uint32Array(B,P.R,TOP),A:new Uint8Array(B,P.A,TOP),D:new Uint8Array(B,P.D,TOP),F:new Uint8Array(B,P.F,TOP),m:new Float32Array(B,P.m,16),q:new BigUint64Array(B,P.q,8),qd:new Uint8Array(B,P.qd,8),qo:new Float32Array(B,P.qo,32)};for(const k of KEYS)mem[k]=new Float32Array(B,P[k],DRAW+8);x.uni_wheel(P.wheel,15360)}
+const drop=()=>[0,.62,.34,.24,.19][many],space=()=>[P.h,16,P.S,cap,P.R,cap,P.A,cap,P.D,cap,P.T,cap*2]
+function where(s,d){mem.q[0]=s;mem.qd[0]=d;X.uni_place(P.q,1,P.qd,1,P.wheel,15360,P.qo,1,P.qo+4,1,P.qo+8,1,P.qo+12,1,0,1,many,0,drop());return[mem.qo[0],mem.qo[1],mem.qo[2]]}
+const step=(s,k,i)=>{if(harmOf(s))return null;const n=BigInt.asUintN(64,X.uni_step(cfg,s,k,i));return n===0xffffffffffffffffn?null:n}
+function begin(){cfg=rules|HZ[level]|many<<12;cap=many<3?65536:many<4?Math.min(TOP,1<<20):TOP;X.uni_begin(...space(),0n)
+ run={phase:'walk',ms:0,placed:0,t0:clock,gap:[0,.16,.12,.09,.07][many],now:0,back:999,awake:true,first:0,states:0};verdict='';mem.F.fill(0,0,Math.min(cap,DRAW));G.lines=0}
+function think(){if(!run||run.phase==='done')return;const big=many>2,t=performance.now();let r=0
+ if(run.phase==='walk'){do{const a=performance.now();r=X.uni_walk(...space(),cfg,big?6000:400,0);run.ms+=performance.now()-a}while(!r&&performance.now()-t<8)
+  const n=Math.min(mem.h[0],DRAW);if(n>run.placed){const g=[P.tx,P.ty,P.tz].flatMap(p=>[p,DRAW+8]),v=['px','py','pz','vx','vy','vz'].flatMap(k=>[P[k],DRAW+8]);X.uni_place(P.S,cap,P.D,cap,P.wheel,15360,...g,P.born,DRAW+8,run.placed,n,many,run.gap,drop());X.uni_launch(P.R,cap,...g,...v,run.placed,n)
+   if(calm)for(const k of'xyz')mem['p'+k].set(mem['t'+k].subarray(run.placed,n),run.placed);gpuAdd(run.placed,n);run.placed=n;run.awake=true}
+  if(r){run.states=mem.h[0];run.harm=mem.h[2];run.first=mem.h[3];run.full=r===2;run.deep=mem.h[5];if(run.harm)done('bad');else run.phase='sweep'}}
+ else{do{const a=performance.now();r=X.uni_sweep(P.h,16,P.S,cap,P.T,cap*2,P.F,cap,cfg,big?6000:400);run.ms+=performance.now()-a}while(!r&&performance.now()-t<8)
+  if(r){run.first=mem.h[3];run.stranded=mem.h[8];gpuFate();run.sweeping=true;done(run.stranded?'stuck':'ok')}}}
+function done(v){run.phase='done';verdict=v;if(v==='ok'&&!won.includes(level))won.push(level)}
+function trail(i){const p=[],k=[];for(i--;i>0;i=mem.R[i]){p.unshift(mem.S[i]);k.unshift(mem.A[i])}return[[0n,...p],k]}
+function route(p,k){path=p;kinds=k;pts=path.map(where)}
+
+/* ---------- sound: all made here, no files ---------- */
+let ac=null,mute=false,bus,drone,air
+const noise=()=>{const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ac.createBufferSource();s.buffer=b;s.loop=true;return s}
+function audio(){if(ac)return;try{ac=new(self.AudioContext||self.webkitAudioContext)()}catch{return}bus=ac.createGain();bus.gain.value=mute?0:.8;const cp=ac.createDynamicsCompressor();bus.connect(cp).connect(ac.destination)
+ drone=ac.createGain();drone.gain.value=0;const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=170;for(const f of[41,41.35,61.6,82.2]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.value=f;const g=ac.createGain();g.gain.value=f>60?.1:.22;o.connect(g).connect(lp);o.start()}lp.connect(drone).connect(bus)
+ air=ac.createGain();air.gain.value=0;const n=noise(),bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=320;bp.Q.value=.5;n.connect(bp).connect(air).connect(bus);n.start();air.bp=bp}
+const ramp=(p,v,t)=>{if(ac){p.cancelScheduledValues(ac.currentTime);p.setTargetAtTime(v,ac.currentTime,t/3)}},mood=(d,a,t=2)=>{if(ac){ramp(drone.gain,d,t);ramp(air.gain,a,t)}}
+function hit(f=52,d=1.6,v=.9,to=24){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d*.7);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(bus);o.start();o.stop(t+d)}
+function tick(v=.05,f=2400){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0005,t+.03);o.connect(g).connect(bus);o.start();o.stop(t+.04)}
+function whoosh(d){if(!ac)return;const p=air.bp.frequency,t=ac.currentTime;p.cancelScheduledValues(t);p.setValueAtTime(260,t);p.linearRampToValueAtTime(1100,t+d*.5);p.linearRampToValueAtTime(300,t+d);const g=air.gain;g.cancelScheduledValues(t);g.setTargetAtTime(.22,t,d*.15);g.setTargetAtTime(.05,t+d*.6,d*.2)}
+function ring(d){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.value=5200;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.018,t+1.2);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g).connect(bus);o.start();o.stop(t+d)}
+
+/* ---------- time: everything waits on the frame clock ---------- */
+let clock=0,scene=0,tws=[],waits=[]
+const ease=t=>t*t*t*(t*(t*6-15)+10),out=t=>1-(1-t)**3
+class Cut extends Error{}
+const guard=me=>{if(me!==scene)throw new Cut},tween=(d,f,e=ease)=>new Promise(r=>{if(calm)d=.01;tws.push({t:0,d,f,e,r,me:scene})})
+const pause=(s,tap=true)=>new Promise(r=>waits.push({t:clock+s,tap,r,me:scene}))
+function advance(dt){clock+=dt;const a=tws;tws=[];for(const w of a){if(w.me!==scene){w.r();continue}w.t+=dt;const p=clamp(w.t/w.d,0,1);w.f(w.e(p));p<1?tws.push(w):w.r()}
+ const b=waits;waits=[];for(const w of b)w.me!==scene||clock>=w.t?w.r():waits.push(w)}
+const poke=()=>{for(const w of waits)if(w.tap)w.t=0;for(const x of texts)if(!x.gone)x.fast=1}
+
+/* ---------- graphics ---------- */
+const cv=$('gl'),gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'})
+let G={lines:0},W=0,H=0,VP=new Float32Array(16),texts=[]
+const look={power:1,alarm:0,lamp:1,reach:1.7,glitch:0,shake:0,dim:1,sx:0,sy:0,hoops:1,wall:1,spin:1}
+const cam={p:[0,1,3],t:[0,0,0],fov:.95,roll:0,F:[0,0,-1],R:[1,0,0],U:[0,1,0],lF:[0,0,-1],lU:[0,1,0]}
+const orb={on:0,yaw:.5,pitch:.35,dist:7,c:[0,0,0],spin:0}
+let lampAt=[0,0,0]
+const H32=`float h1(float n){return fract(sin(n*127.1)*43758.5453);}`
+const VS=`#version 300 es
+layout(location=0)in float x;layout(location=1)in float y;layout(location=2)in float z;layout(location=3)in float born;layout(location=4)in vec4 f;
+uniform mat4 m;uniform vec3 lamp;uniform float now,back,t,size,amp,line,reach,focus,blur,dim;out vec4 c;out float d;
+void main(){vec3 w=vec3(x,y,z);gl_Position=m*vec4(w,1.);float age=now-born,vis=smoothstep(reach,reach*.55,distance(w,lamp));d=f.y;
+if(age<0.||vis<=0.){gl_Position=vec4(9.,9.,9.,1.);gl_PointSize=0.;c=vec4(0.);return;}
+float k=1.,lit=exp(-age*2.5);vec3 q=mix(vec3(.95,.84,.74),vec3(.50,.42,.46),clamp(f.y/20.,0.,1.));
+if(f.z>.5&&f.y>=back){q=f.z<1.5?vec3(.50,.80,.88):vec3(1.,.66,.20);lit+=.7*exp(-(f.y-back)*.6);if(f.z>1.5)k=1.7;}
+if(f.x>.5){q=vec3(1.,.13,.07);k=1.8+.3*sin(t*2.+born*9.+x*3.);lit*=.3;}
+float s=size*k/gl_Position.w,co=min(abs(1./gl_Position.w-1./focus)*size*2.2,blur),g=s+co;
+float a=amp*max(s*s/(g*g),.012)*vis*exp(-gl_Position.w*.045)*dim*(1.+lit*2.);c=vec4(q,a);gl_PointSize=min(g*2.,220.);}`
+const FS=`#version 300 es
+precision highp float;in vec4 c;in float d;uniform float line,t;out vec4 o;void main(){float a;if(line>.5){float p=fract(d*.5-t*.22);a=.35+2.6*smoothstep(.10,0.,abs(p-.5));}else{float r=length(gl_PointCoord-.5)*2.;a=smoothstep(.56,.44,r)+.25*pow(max(0.,1.-r),2.);}o=vec4(c.rgb*c.a*a,1.);}`
+const BOX=`#version 300 es
+precision highp float;uniform mat4 m;uniform vec3 eye;uniform float t,wall;out vec3 wp;out vec3 nn;out vec2 uv;flat out float sd,front;${H32}
+void main(){int f=gl_VertexID/6,v=gl_VertexID%6;vec2 q=vec2(v==1||v==2||v==4?1.:-1.,v==2||v==4||v==5?1.:-1.);float s=f%2==0?1.:-1.;vec3 p,n;int a=f/2;if(a==0){p=vec3(s,q.y,q.x*s);n=vec3(s,0,0);}else if(a==1){p=vec3(q.x,s,q.y*s);n=vec3(0,s,0);}else{p=vec3(q.x*s,q.y,s);n=vec3(0,0,s);}
+float C=16.,L=1.72;float col=mod(float(gl_InstanceID),C),row=floor(float(gl_InstanceID)/C)-18.+floor(eye.y/L);sd=col*7.31+row*1.93;front=(a==2&&s>0.)?h1(sd+3.):0.;float r=wall*(5.2+h1(sd)*.9-.8*step(.80,h1(sd+3.))),a2=(col+.5*mod(row,2.))/C*6.28319;
+vec3 z=vec3(-cos(a2),0,-sin(a2)),x=vec3(sin(a2),0,-cos(a2));vec3 e=vec3(.86+.10*h1(sd+1.),.79,.7)*vec3(wall,1.,1.);p*=e;uv=q*vec2(a==0?e.z:e.x,a==1?e.z:e.y);
+wp=vec3(cos(a2)*r,row*L+(h1(sd+5.)-.5)*.12,sin(a2)*r)+x*p.x+vec3(0,p.y,0)+z*p.z;nn=x*n.x+vec3(0,n.y,0)+z*n.z;gl_Position=m*vec4(wp,1.);}`
+const BOXF=`#version 300 es
+precision highp float;in vec3 wp;in vec3 nn;in vec2 uv;flat in float sd,front;uniform vec3 eye,lamp;uniform sampler2D logs;uniform float t,power,alarm,light;out vec4 o;${H32}
+void main(){if(distance(eye,wp)<1.1)discard;vec3 L=lamp-wp;float r=length(L);L/=r;vec3 V=normalize(eye-wp);float d=max(dot(nn,L)*.8+.2,0.)/(1.+r*r*.030),sp=pow(max(dot(reflect(-L,nn),V),0.),22.)/(1.+r*.25);
+vec3 col=mix(vec3(.96,.92,.88),vec3(1.,.10,.05),alarm)*light;vec2 g=uv*vec2(13.,16.);vec2 id=floor(g),fr=fract(g)-.5;float pn=h1(floor(uv.y*1.7)*9.1+sd),seam=(.62+.38*pn)*(1.-.6*smoothstep(.022,.012,abs(fract(uv.y*1.7)-.5)*.59));vec3 c=vec3(.030,.037,.044)*d*8.5*col*seam+col*sp*.16;
+float edge=smoothstep(.022,0.,min(.79-abs(uv.y),.88-abs(uv.x)));c+=col*edge*d*.42;
+float h=h1(id.x*3.17+id.y*17.3+sd*5.1),on=step(.94,h)*step(front,.80);float bl=.55+.45*sin(t*(.4+h1(h*91.)*2.2)+h*80.);float dead=step(length(wp-lamp),power*60.);
+float px=smoothstep(.15,.07,max(abs(fr.x),abs(fr.y)*1.7));vec3 led=mix(h>.985?vec3(1.,.36,.12):vec3(.34,.62,.72),vec3(1.,.07,.03),alarm);c+=led*on*bl*px*dead*2.6*(abs(nn.y)<.5?1.:0.);if(front>.80){vec2 q=vec2(.5-uv.x/1.74,.5-uv.y/1.6);float in1=step(abs(uv.x),.78)*step(abs(uv.y),.68);float tx=texture(logs,vec2(q.x,q.y*.30+floor(t*(1.5+h1(sd)*3.))*.0195+h1(sd+9.))).r;c=mix(c,vec3(.012,.013,.015)*dead,in1*.9);c+=tx*in1*dead*mix(vec3(.55,.78,.84),vec3(1.,.12,.06),alarm)*(.62+.12*sin(t*1.3+sd));}
+float fog=exp(-distance(eye,wp)*.066);o=vec4(c*fog,1.);}`
+const DUST=`#version 300 es
+uniform mat4 m;uniform vec3 eye;uniform float t,size,light;out vec4 c;out float d;${H32}
+void main(){float i=float(gl_VertexID);vec3 h=vec3(h1(i+.1),h1(i+77.7),h1(i+155.3))*7.;h.y+=t*(.03+.05*h1(i));vec3 p=eye+mod(h-eye,7.)-3.5;gl_Position=m*vec4(p,1.);float w=gl_Position.w,co=abs(1./w-.5)*size*1.4;gl_PointSize=min((size*.1/w+co)*2.,60.);d=0.;float e=smoothstep(3.5,2.2,distance(p,eye))*smoothstep(.15,.6,w);c=vec4(vec3(.9,.78,.70),e*light*.10*max(.02,1./(1.+co*co*.10)));}`
+const HOOP=`#version 300 es
+uniform mat4 m;uniform vec3 a,b;uniform float t,rad,amp,n;out vec4 c;out float d;uniform vec3 q;
+void main(){float k=(float(gl_InstanceID)+.5)/n,an=float(gl_VertexID)/96.*6.28319;vec3 z=normalize(b-a),x=normalize(cross(z,abs(z.y)>.9?vec3(1,0,0):vec3(0,1,0))),y=cross(x,z);float tw=an+k*2.+t*(mod(float(gl_InstanceID),2.)<.5?.18:-.14);vec3 p=mix(a,b,k)+(x*cos(tw)+y*sin(tw))*rad*(1.+.25*sin(k*9.));gl_Position=m*vec4(p,1.);float gap=step(.18,fract(an/6.28319*3.+k*1.7));d=0.;c=vec4(q,amp*gap*exp(-gl_Position.w*.12)*smoothstep(.05,.5,gl_Position.w));}`
+const FLAT=`#version 300 es
+precision highp float;in vec4 c;in float d;uniform float pt;out vec4 o;void main(){float a=1.;if(pt>.5){float r=length(gl_PointCoord-.5)*2.;a=smoothstep(1.,.6,r);}o=vec4(c.rgb*c.a*a,1.);}`
+const CORE=`#version 300 es
+uniform mat4 m;uniform vec3 p,q;uniform float t,size,amp;out vec4 c;out float d;
+void main(){int v=gl_VertexID,e=v/2,ax=e/4,j=e%4;float s=float(v%2)*2.-1.,a=float(j%2)*2.-1.,b=float(j/2)*2.-1.;vec3 w=ax==0?vec3(s,a,b):ax==1?vec3(a,s,b):vec3(a,b,s);float i=float(gl_InstanceID),k=size*(1.-i*.27),A=t*(.35+i*.33)*(mod(i,2.)<.5?1.:-1.)+i,B=t*(.21+i*.17)+i*1.7;
+w.xz=mat2(cos(A),sin(A),-sin(A),cos(A))*w.xz;w.yz=mat2(cos(B),sin(B),-sin(B),cos(B))*w.yz;gl_Position=m*vec4(p+w*k,1.);d=0.;c=vec4(q,amp*(1.-i*.15)*exp(-gl_Position.w*.1));}`
+const GLOW=`#version 300 es
+uniform mat4 m;uniform vec3 p;uniform float size;void main(){gl_Position=m*vec4(p,1.);gl_PointSize=min(size/gl_Position.w,900.);}`
+const GLOWF=`#version 300 es
+precision highp float;uniform vec3 q;uniform float t;out vec4 o;void main(){vec2 u=(gl_PointCoord-.5)*2.;float r=length(u),core=smoothstep(.030,.012,r),hal=.03/(r*r*14.+.03)*smoothstep(1.,.2,r),st=exp(-abs(u.y)*90.)*exp(-abs(u.x)*3.2);o=vec4(q*(core*3.5+hal*.42+st*.55),1.);}`
+const TXT=`#version 300 es
+uniform mat4 m;uniform vec3 o,r,u;out vec2 uv;void main(){vec2 q=vec2(gl_VertexID%2,gl_VertexID/2);uv=vec2(q.x,1.-q.y);gl_Position=m*vec4(o+r*(q.x*2.-1.)+u*(q.y*2.-1.),1.);}`
+const TXTF=`#version 300 es
+precision highp float;in vec2 uv;uniform sampler2D tx;uniform float a,show,rows,g,t;out vec4 o;${H32}
+void main(){float row=floor(uv.y*rows);vec2 p=uv;float n=h1(floor(uv.y*rows*7.)+floor(t*11.));p.x+=(n-.5)*g*.10*step(.62,n);float at=(row+uv.x)/rows;float k=smoothstep(show,show-.012,at);float s=g*.012+.0012;vec4 c=vec4(texture(tx,p+vec2(s,0)).r,texture(tx,p).g,texture(tx,p-vec2(s,0)).b,1.);float head=smoothstep(.03,0.,abs(at-show))*step(at,show);o=vec4(c.rgb*(1.+head*1.5)*k*a,a*.62*smoothstep(0.,.10,uv.x)*smoothstep(1.,.75,uv.x)*smoothstep(0.,.12,uv.y)*smoothstep(1.,.88,uv.y)*smoothstep(0.,.25,show));}`
+const SOLID=`#version 300 es
+uniform mat4 m;uniform vec3 o,r,u,n;out vec3 nn;out vec3 wp;void main(){int f=gl_VertexID/6,v=gl_VertexID%6;vec2 q=vec2(v==1||v==2||v==4?1.:-1.,v==2||v==4||v==5?1.:-1.);float s=f%2==0?1.:-1.;int a=f/2;vec3 p,k;if(a==0){p=vec3(s,q);k=r*s;}else if(a==1){p=vec3(q.x,s,q.y);k=u*s;}else{p=vec3(q,s);k=n*s;}nn=normalize(k);wp=o+r*p.x+u*p.y+n*p.z;gl_Position=m*vec4(wp,1.);}`
+const SOLIDF=`#version 300 es
+precision highp float;in vec3 nn;in vec3 wp;uniform vec3 q,eye,lit,up;uniform float glow;out vec4 o;void main(){vec3 L=normalize(lit-wp),V=normalize(eye-wp);float d=max(dot(nn,L),0.)*.35+max(dot(nn,normalize(up+V*.8)),0.)*.75+.06,sp=pow(max(dot(reflect(-L,nn),V),0.),18.);o=vec4(q*(d+glow)+sp*.12,1.);}`
+const PLATE=`#version 300 es
+precision highp float;in vec2 uv;uniform sampler2D tx;uniform float a,scr,t;out vec4 o;void main(){vec3 c=texture(tx,uv).rgb;c*=mix(1.,.86+.14*sin(uv.y*420.),scr);c+=scr*vec3(.010,.014,.016)*(1.+.5*sin(uv.y*9.-t*2.));o=vec4(c*a,a);}`
+const QUAD=`#version 300 es
+out vec2 uv;void main(){vec2 q=vec2(gl_VertexID%2,gl_VertexID/2);uv=q;gl_Position=vec4(q*2.-1.,0,1);}`
+const BLUR=`#version 300 es
+precision highp float;in vec2 uv;uniform sampler2D tx;uniform vec2 dir;uniform float cut;out vec4 o;void main(){vec3 s=vec3(0);float w=0.;for(int i=-5;i<=5;i++){float k=exp(-float(i*i)*.11);vec3 q=min(texture(tx,uv+dir*float(i)).rgb,vec3(6.));if(cut>0.)q*=smoothstep(cut*.5,cut*1.6,max(q.r,max(q.g,q.b)));s+=q*k;w+=k;}o=vec4(s/w,1.);}`
+const POST=`#version 300 es
+precision highp float;in vec2 uv;uniform sampler2D tx,b1,b2;uniform float t,glitch,dim,asp,alarm;out vec4 o;${H32}
+float n2(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec2 u=uv,c=uv-.5;float row=floor(uv.y*46.+floor(t*9.)*3.7),j=h1(row+floor(t*9.)*13.);u.x+=glitch*(j-.5)*.16*step(.70,j);u.y+=glitch*.02*sin(t*5.);float r2=dot(c*vec2(min(asp,1.4),1.),c*vec2(min(asp,1.4),1.));vec2 ca=c*(r2*.012+glitch*.022);
+vec3 q=vec3(texture(tx,u+ca).r,texture(tx,u).g,texture(tx,u-ca).b);vec3 bl=texture(b1,u).rgb*.55+texture(b2,u).rgb*.85;q+=bl;q=q*dim;q=q/(1.+q*.55)*1.28;q=mix(q,q*vec3(.90,1.,1.05),1.-smoothstep(0.,.3,q.r));q*=1.-smoothstep(.12,.62,r2)*.72;
+q+=(n2(uv*vec2(913.,717.)+fract(t*7.13))-.5)*.048;q*=.965+.035*sin(uv.y*900.);o=vec4(max(q,0.)+vec3(.012,.007,.009),1.);}`
+function prog(v,f,names){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const k=gl.getActiveUniform(p,i).name;u[k]=gl.getUniformLocation(p,k)}return{p,u}}
+const setU=(g,o)=>{gl.useProgram(g.p);for(const k in o){const l=g.u[k];if(!l)continue;const v=o[k];if(k==='m')gl.uniformMatrix4fv(l,false,v);else if(typeof v==='number')gl.uniform1f(l,v);else if(v.length===2)gl.uniform2fv(l,v);else gl.uniform3fv(l,v)}}
+function gpuInit(){G.hdr=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float');const b=n=>{const o=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,o);gl.bufferData(gl.ARRAY_BUFFER,n,gl.DYNAMIC_DRAW);return o}
+ Object.assign(G,{dots:prog(VS,FS),box:prog(BOX,BOXF),dust:prog(DUST,FLAT),hoop:prog(HOOP,FLAT),glow:prog(GLOW,GLOWF),core:prog(CORE,FLAT),txt:prog(TXT,TXTF),solid:prog(SOLID,SOLIDF),plate:prog(TXT,PLATE),blur:prog(QUAD,BLUR),post:prog(QUAD,POST),va:gl.createVertexArray(),no:gl.createVertexArray(),info:new Uint8Array(DRAW*4),idx:new Uint32Array(120000)})
+ {const k=document.createElement('canvas');k.width=512;k.height=1024;const c=k.getContext('2d');c.fillStyle='#000';c.fillRect(0,0,512,1024);c.font="500 17px 'JetBrains Mono',ui-monospace,monospace";const L=['agent > transfer(amount=100)','gate > approved_by: you','gate > allow','bank < 200 OK','agent > reading invoice.pdf','ReadTimeout after 30 s','agent > retry 1 of 3','queue depth 4','agent > waiting for reply','03:12:07 heartbeat ok','agent > plan: pay invoice','human: approve','agent > done','state saved','03:12:41 no response','agent > "The transfer failed."','tool_result: null','03:12:44 heartbeat ok'];for(let i=0;i<51;i++){c.fillStyle=`rgba(255,255,255,${.35+.65*((i*7)%5)/4})`;c.fillText(L[(i*11+(i/7|0))%L.length],10,17+i*20)}G.logs=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,G.logs);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,k);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}
+ gl.bindVertexArray(G.va);G.x=[0,1,2,3].map(i=>{const o=b(DRAW*4+32);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,1,gl.FLOAT,false,0,0);return o});G.f=b(DRAW*4);gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,false,0,0);G.e=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,G.e);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,G.idx.byteLength,gl.DYNAMIC_DRAW);gl.bindVertexArray(null)}
+function gpuAdd(a,b){for(let i=a;i<b;i++){G.info[i*4]=Number(mem.S[i]>>57n);G.info[i*4+1]=mem.D[i];G.info[i*4+2]=0}gl.bindVertexArray(G.va);gl.bindBuffer(gl.ARRAY_BUFFER,G.f);gl.bufferSubData(gl.ARRAY_BUFFER,a*4,G.info,a*4,(b-a)*4);gl.bindBuffer(gl.ARRAY_BUFFER,G.x[3]);gl.bufferSubData(gl.ARRAY_BUFFER,a*4,mem.born,a,b-a)
+ const n=Math.min(b,60000);for(let i=Math.max(a,1);i<n;i++){G.idx[i*2-2]=i;G.idx[i*2-1]=mem.A[i]===10&&many>1?i:mem.R[i]}if(n>a){gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,G.idx,0,n*2-2);G.lines=n*2-2}}
+function gpuFate(){const n=run.placed;for(let i=0;i<n;i++)G.info[i*4+2]=mem.F[i];gl.bindBuffer(gl.ARRAY_BUFFER,G.f);gl.bufferSubData(gl.ARRAY_BUFFER,0,G.info,0,n*4)}
+function target(w,h,depth){const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,G.hdr?gl.RGBA16F:gl.RGBA8,w,h,0,gl.RGBA,G.hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);let r=null;if(depth){r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,r)}return{x,f,r,w,h}}
+let quality=1,slow=0,spinT=0
+function fit(){const r=Math.min(devicePixelRatio||1,small?1.6:1.5)*quality,w=Math.max(2,Math.round(cv.clientWidth*r)),h=Math.max(2,Math.round(cv.clientHeight*r));if(w===W&&h===H)return;W=cv.width=w;H=cv.height=h;for(const t of G.tg||[]){gl.deleteTexture(t.x);gl.deleteFramebuffer(t.f);if(t.r)gl.deleteRenderbuffer(t.r)}const q=(w,k)=>Math.max(2,w/k|0);G.tg=[target(w,h,1),target(q(w,4),q(h,4)),target(q(w,4),q(h,4)),target(q(w,14),q(h,14)),target(q(w,14),q(h,14))]}
+
+/* ---------- words that hang in the dark ---------- */
+const LONG=1100,wide=()=>innerWidth>=900
+function text(parts,o={}){for(const x of texts)if(!x.gone){x.gone=clock;x.free=o.stay?0:1}
+ const k=document.createElement('canvas'),c=k.getContext('2d');k.width=LONG;const rows=[];for(const[kind,s]of parts){const f={say:[84,'700','Familjen Grotesk',98],note:[60,'500','Familjen Grotesk',76],log:[50,'500','JetBrains Mono',72],big:[230,'700','Familjen Grotesk',236]}[kind],font=`${f[1]} ${f[0]}px '${f[2]}',${kind==='log'?'ui-monospace,monospace':'system-ui,sans-serif'}`;c.font=font;let line='';for(const w of s.split(' ')){const n=line?line+' '+w:w;if(line&&c.measureText(n).width>LONG-24){rows.push([line,font,f[3],kind]);line=w}else line=n}rows.push([line,font,f[3],kind])}
+ k.height=rows.reduce((a,r)=>a+r[2],0)+12;const d=k.getContext('2d');d.fillStyle='#000';d.fillRect(0,0,k.width,k.height);d.textBaseline='middle';d.textAlign=o.mid?'center':'left';let y=6;for(const[s,f,h,kind]of rows){d.font=f;d.fillStyle=kind==='log'?(/^!/.test(s)?'#ff5a45':'#b59f93'):o.red?'#ff4a36':'#fff4ec';d.fillText(s.replace(/^!/,''),o.mid?LONG/2:10,y+h/2);y+=h}
+ const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,k);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+ const all=parts.map(p=>p[1].replace(/^!/,'')).join(' ');$('live').textContent=all;const e={x,asp:k.height/LONG,rows:rows.length,born:clock,n:all.length,y:o.y??.42,x0:o.x??null,scale:o.scale||1,show:0,snd:0};texts.push(e);return e}
+const readTime=e=>Math.max(1.9,1.1+e.n*.052)
+function drawTexts(dt,t){gl.disable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);const th=Math.tan(cam.fov/2),asp=W/H;for(const e of texts){e.show=calm?1.02:Math.min(1.02,e.show+dt*(e.fast?6:Math.min(1.6,26/e.n)));if(!calm&&!e.gone&&e.show<1&&clock-e.snd>.07){e.snd=clock;tick(.014,1500+Math.random()*900)}
+  if(!e.free){const D=2.1,hh=D*th,hw=hh*asp,w=Math.min(hw*.90,hh*2*380/cv.clientHeight)*e.scale,F=cam.lF,U=cam.lU,R=nrm(cross(F,U)),x=(wide()?-.93*hw+w:0)-look.sx*hw,y=(e.y-look.sy)*hh;e.o=add(add(add(cam.p,F,D),R,x),U,y);e.r=R.map(v=>v*w);e.u=nrm(cross(R,F)).map(v=>v*w*e.asp)}
+  const age=e.gone?clock-e.gone:0,a=e.gone?Math.max(0,1-age/(e.free?1.1:.45)):1;setU(G.txt,{m:VP,o:e.o,r:e.r,u:e.u,a:a*1.05,show:e.show,rows:e.rows,g:Math.max(look.glitch*.8,calm?0:.5*Math.exp(-(clock-e.born)*5),e.gone?age*.5:0),t});gl.bindTexture(gl.TEXTURE_2D,e.x);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);e.dead=e.gone&&a<=0}
+ texts=texts.filter(e=>{if(e.dead)gl.deleteTexture(e.x);return!e.dead})}
+const hush=()=>{for(const x of texts)if(!x.gone)x.gone=clock}
+
+/* ---------- objects you can touch: the breaker panel and the four monitors ---------- */
+const MONO=(z,w=500)=>`${w} ${z}px 'JetBrains Mono',ui-monospace,monospace`,SANS=(z,w=500)=>`${w} ${z}px 'Familjen Grotesk',system-ui,sans-serif`
+function paint(k,old){const x=old||gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,k);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return x}
+const board={show:0,want:0,h:300,rows:[],keys:[],sw:Array(7).fill(0),tex:null,k:null},wall4={show:0,want:0,at:null,m:[]}
+const fitText=(c,s,w)=>{const l=[];let a='';for(const q of s.split(' ')){const n=a?a+' '+q:q;if(a&&c.measureText(n).width>w){l.push(a);a=q}else a=n}return[...l,a]}
+function drawBoard(){const n=SHOW[level],RH=44,top=34,bh=top+n*RH+8+54+32+26,Z=2.75,k=board.k||=document.createElement('canvas'),c=k.getContext('2d');k.width=400*Z;k.height=bh*Z;c.setTransform(Z,0,0,Z,0,0);board.h=bh
+ const g=c.createLinearGradient(0,0,0,bh);g.addColorStop(0,'#262c31');g.addColorStop(1,'#14181b');c.fillStyle=g;c.fillRect(0,0,400,bh);c.strokeStyle='#ffffff09';c.lineWidth=.6;for(let y=0;y<bh;y+=1.7){c.globalAlpha=(Math.sin(y*91.7)+1)/2;c.beginPath();c.moveTo(0,y);c.lineTo(400,y);c.stroke()}c.globalAlpha=1
+ c.textBaseline='middle';for(const[x,y]of[[10,10],[390,10],[10,bh-10],[390,bh-10]]){c.fillStyle='#0a0c0d';c.beginPath();c.arc(x,y,4,0,7);c.fill();c.strokeStyle='#59636a';c.lineWidth=.8;c.stroke();c.beginPath();c.moveTo(x-2.4,y-1.5);c.lineTo(x+2.4,y+1.5);c.stroke()}
+ const st={bad:['BREAKS','#ff4a36'],stuck:['STUCK','#ffb13d'],ok:['HOLDS','#8fd6e6']}[verdict]||['CHECKING','#8b9499'];c.font=MONO(12);c.fillStyle='#b3bfc5';c.textAlign='left';c.fillText('GATE / NIGHT '+(level+1),24,18);c.textAlign='right';c.fillStyle=st[1];c.fillText(st[0],362,18);c.shadowColor=st[1];c.shadowBlur=22;c.beginPath();c.arc(374,17.5,4,0,7);c.fill();c.shadowBlur=0;c.textAlign='left'
+ board.rows=[];RULES.slice(0,n).forEach((q,i)=>{const y=top+i*RH,on=rules&q[0],off=i===1&&!(rules&1);c.fillStyle='#ffffff10';c.fillRect(12,y,376,.8);c.fillStyle='#0006';c.fillRect(12,y-.8,376,.8);c.fillStyle='#07090a';c.beginPath();c.roundRect(16,y+9,56,26,5);c.fill();c.strokeStyle='#49535a';c.lineWidth=.8;c.stroke();c.globalAlpha=off?.35:1;c.font=SANS(16);c.fillStyle=on?'#fff6ee':'#c0c8cc';const isNew=level&&i===n-1;c.fillText(q[1],86,y+RH/2);if(isNew){const w=c.measureText(q[1]).width;c.font=MONO(11);c.fillStyle='#ff5a45';c.fillText('NEW',94+w,y+RH/2)}c.globalAlpha=1;board.rows.push([0,y,400,RH])})
+ const y=top+n*RH+8,end=level===3&&verdict==='ok',cap=verdict==='ok'?(end?(many<4?`${many+1} payments at once`:'The end'):TEASE[level]):verdict==='stuck'?'Show a dead end':'Show me one',key=(x,w,s,f,ink)=>{c.fillStyle='#050607';c.beginPath();c.roundRect(x-2,y-2,w+4,52,6);c.fill();const g=c.createLinearGradient(0,y,0,y+46);g.addColorStop(0,f[0]);g.addColorStop(1,f[1]);c.fillStyle=g;c.beginPath();c.roundRect(x,y,w,45,4);c.fill();c.fillStyle='#ffffff40';c.fillRect(x+4,y+.8,w-8,1);c.fillStyle=ink;c.font=SANS(17,700);c.textAlign='center';c.fillText(s,x+w/2,y+23);c.textAlign='left'}
+ key(16,176,'Walk through it',['#3a4348','#272e32'],'#e8eef0');key(208,176,verdict?cap:'Checking',verdict==='ok'?['#2f7486','#1a4753']:verdict?['#c23a27','#8a1f12']:['#3a4348','#272e32'],verdict?'#fff8f2':'#93a0a7')
+ c.font=SANS(14.5);c.fillStyle='#b9c2c6';c.fillText('Watch this night again',18,y+69);const w=c.measureText('Watch this night again').width;c.fillStyle='#b9c2c655';c.fillRect(18,y+78,w,.8);c.font=MONO(12);c.fillStyle='#a3afb5';const ms=run?.ms??0;c.fillText(run?.states&&verdict?`${run.full?'stopped at '+num(run.states):num(run.states)+' ways'} / ${ms<.1?'<0.1':ms<10?ms.toFixed(1):Math.round(ms)} ms / checked by Blood`:'checking every order of events',24,bh-13)
+ board.keys=[[16,y-2,176,50],[208,y-2,176,50],[10,y+52,w+24,36]];board.tex=paint(k,board.tex)}
+const TITLES=['The lost reply','The changed amount','Crossed approvals','The late stop']
+function drawMonitor(i){const o=wall4.m[i]||={},k=o.k||=document.createElement('canvas'),c=k.getContext('2d');k.width=720;k.height=360;c.fillStyle='#04080a';c.fillRect(0,0,720,360);const s=seen.includes(i),w=won.includes(i),col=w?'#8fd6e6':s?'#ff6a55':'#b4c2c8';c.font=MONO(19);c.fillStyle='#38525c';const L=['agent > waiting for reply','gate > allow','bank < 200 OK','heartbeat ok','agent > retry 1 of 3','approved_by: you','ReadTimeout after 30 s'];for(let j=0;j<13;j++)c.fillText(L[(j*5+i*3)%7],330+(j*37%60),30+j*27)
+ const g=c.createLinearGradient(0,0,720,0);g.addColorStop(0,'#04080a');g.addColorStop(.5,'#04080ae8');g.addColorStop(1,'#04080a30');c.fillStyle=g;c.fillRect(0,0,720,360);c.textBaseline='alphabetic';c.fillStyle=col;c.font=SANS(168,700);c.fillText(i+1,34,186);c.fillStyle='#fff1e6';c.font=SANS(54,700);c.fillText(s?TITLES[i]:'Night '+(i+1),40,262);c.fillStyle=col;c.font=MONO(32,500);c.fillText(w?'it holds':s?'still breaks':'unopened',42,314);c.beginPath();c.arc(676,44,9,0,7);c.shadowColor=col;c.shadowBlur=30;c.fill();c.shadowBlur=0;o.tex=paint(k,o.tex)}
+const solid=(o,r,u,n,q,glow=0)=>{setU(G.solid,{m:VP,o,r,u,n,q,glow,eye:cam.e,lit:lampAt,up:cam.U});gl.drawArrays(gl.TRIANGLES,0,36)}
+const plate=(tx,o,r,u,scr,a,t)=>{setU(G.plate,{m:VP,o,r,u,scr,a,t});gl.bindTexture(gl.TEXTURE_2D,tx);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+/* Puts an invisible control over the part of a tilted plate it belongs to. uv runs 0..1 from the top left. */
+function over(el,o,r,u,[x,y,w,h]){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const[p,q]of[[x,y],[x+w,y],[x,y+h],[x+w,y+h]]){const[X,Y]=proj(add(add(o,r,p*2-1),u,1-q*2));a=Math.min(a,X);b=Math.min(b,Y);c=Math.max(c,X);d=Math.max(d,Y)}el.style.transform=`translate(${a}px,${b}px)`;el.style.width=c-a+'px';el.style.height=d-b+'px';return[a,b,c,d]}
+let boardBox=null
+function drawPlates(dt,t){const ez=(o,k)=>{o.show=calm?o.want:mix(o.show,o.want,1-Math.exp(-dt*k))};ez(board,7);ez(wall4,5);const A=board.show>.01&&board.tex,B=wall4.show>.01&&wall4.at;boardBox=null;if(!A&&!B)return
+ gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);const R0=nrm(cross(cam.lF,cam.lU)),U0=cross(R0,cam.lF)
+ if(A){const D=1.5,hh=D*Math.tan(cam.fov/2),s=2*hh/innerHeight,w=wide()?400:Math.min(innerWidth-20,430),h=w*board.h/400,cx=wide()?innerWidth-84-w/2:innerWidth/2,cy=wide()?innerHeight/2+10:innerHeight-12-h/2,k=1-board.show,a=(wide()?.05:.13)+k*1.3,b=wide()?-.20:0,F=cam.lF
+  let o=add(add(add(cam.p,F,D),R0,(cx-innerWidth/2)*s-look.sx*hh*innerWidth/innerHeight),U0,(innerHeight/2-cy)*s-look.sy*hh-k*hh*1.1);let r=add(R0.map(v=>v*Math.cos(b)),F,Math.sin(b)),u=add(U0.map(v=>v*Math.cos(a)),F,Math.sin(a));const n=nrm(cross(r,u));r=r.map(v=>v*w*s*.48);u=u.map(v=>v*h*s*.48)
+  const e=s*w/400;gl.disable(gl.BLEND);solid(add(o,n,-11*e),r.map(v=>v*1.012),u.map(v=>v*1.012),n.map(v=>v*10.5*e),[.11,.125,.14]);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);plate(board.tex,o,r,u,0,1,t);gl.disable(gl.BLEND)
+  const ru=nrm(r),uu=nrm(u),at=(x,y)=>add(add(o,r,x/200-1),u,1-y/board.h*2);board.rows.forEach((q,i)=>{const on=rules&RULES[i][0]?1:0,z=board.sw[i]=calm?on:mix(board.sw[i],on,1-Math.exp(-dt*16)),T=(z-.5)*1.1,ax=add(n.map(v=>v*Math.cos(T)),ru,Math.sin(T)),rx=add(ru.map(v=>v*Math.cos(T)),n,-Math.sin(T)),p=at(33+z*22,q[1]+22);solid(add(p,ax,6*e),rx.map(v=>v*8.5*e),uu.map(v=>v*10*e),ax.map(v=>v*7*e),z>.5?[1,.88,.78]:[.34,.38,.41],z*.25);solid(add(at(z>.5?24:64,q[1]+22),n,.8*e),ru.map(v=>v*2.2*e),uu.map(v=>v*5*e),n.map(v=>v*e),z>.5?[.55,.9,1]:[.25,.05,.04],z>.5?1.2:.5)})
+  if(board.want){const L=[...$('rules').children];[...board.rows,...board.keys].forEach((q,i)=>L[i]&&over(L[i],o,r,u,[q[0]/400,q[1]/board.h,q[2]/400,q[3]/board.h]));const[a,b]=proj(add(add(o,r,-1),u,1)),[c,d]=proj(add(add(o,r,1),u,-1));boardBox=[Math.min(a,c),b,Math.max(a,c),d]}}
+ if(B){wall4.m.forEach((q,i)=>{const k=clamp(wall4.show*1.6-i*.15,0,1),e=out(k),o=add(q.o,q.n,-(1-e)*1.6),sw=calm?0:Math.sin(t*.7+i*1.7)*.035,r=add(q.r.map(v=>v*Math.cos(sw)),q.n,Math.sin(sw)*len(q.r)),n=nrm(cross(r,q.u)),W=len(r);if(k<=0)return;gl.disable(gl.BLEND);solid(add(o,n,-W*.09),r.map(v=>v*1.05),q.u.map(v=>v*1.09),n.map(v=>v*W*.085),[.13,.145,.16]);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);plate(q.tex,o,r,q.u,1,1,t);if(wall4.want){const el=$('lobby').children[i];if(el)over(el,o,r,q.u,[0,0,1,1])}})}
+ gl.enable(gl.BLEND);gl.depthMask(false);gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE)}
+
+/* ---------- camera ---------- */
+const perch=i=>{const p=pts[i],n=pts[i+1]||(i?add(p,sub(p,pts[i-1])):add(p,[0,-.6,-1]));let f=sub(n,p),hl=Math.hypot(f[0],f[2]);f=hl>.12?[f[0]/hl,-.12,f[2]/hl]:[Math.sin(i*1.9+.6),-.12,Math.cos(i*1.9+.6)];f=nrm(f);const s=nrm(cross(f,[0,1,0])),asp=innerWidth/innerHeight,a=add(add(add(p,f,-1.35),[0,1,0],.98),s,.45*(i%2?-1:1));return{p:a,t:add(add(p,[0,1,0],.40),nrm(cross(nrm(sub(p,a)),[0,1,0])),-.18*Math.min(asp,1.2)),fov:.98,roll:i%2?.05:-.05}}
+const pose=q=>{cam.p=q.p;cam.t=q.t;cam.fov=q.fov;cam.roll=q.roll}
+async function move(to,d,o={}){orb.on=0;const a={p:cam.p,t:cam.t,fov:cam.fov,roll:cam.roll},f=nrm(sub(a.t,a.p)),L=len(sub(to.p,a.p)),c1=add(a.p,f,L*.45),c2=add(to.p,nrm(sub(to.t,to.p)),-L*.4);whoosh(d);await tween(d,k=>{const u=1-k,b=k=>0;cam.p=[0,1,2].map(i=>u*u*u*a.p[i]+3*u*u*k*c1[i]+3*u*k*k*c2[i]+k*k*k*to.p[i]);cam.t=mix3(a.t,to.t,ease(clamp(k*1.15,0,1)));const s=Math.sin(k*Math.PI);cam.fov=mix(a.fov,to.fov,k)+s*(o.rush??.34);cam.roll=mix(a.roll,to.roll,k)+s*(o.roll??.16)})}
+/* The dolly zoom: the dot keeps its size while everything behind it runs away. */
+async function vertigo(d,wideTo=1.95){if(calm)return;const p=pts[pts.length-1<at0?0:at0],dir=nrm(sub(cam.p,p)),k0=len(sub(cam.p,p))*Math.tan(cam.fov/2),f0=cam.fov,off=sub(cam.t,p),r0=cam.roll;await tween(d,k=>{cam.fov=mix(f0,wideTo,k);const r=k0/Math.tan(cam.fov/2);cam.p=add(p,dir,r);cam.t=add(p,off,mix(1,.5,k));cam.roll=mix(r0,r0*3.5,k)},t=>t*t*(3-2*t))}
+let at0=0
+function orbitPose(){const c=orb.c,cy=Math.cos(orb.yaw),sy=Math.sin(orb.yaw),cp=Math.cos(orb.pitch),sp=Math.sin(orb.pitch);return{p:add(c,[sy*cp*orb.dist,sp*orb.dist,cy*cp*orb.dist]),t:c,fov:.95,roll:0}}
+function frameAll(){const deep=(run.deep||8)*drop(),st=HZ[level]&1024,h=deep*.86+1.1+(st?1.5:0),asp=innerWidth/innerHeight;orb.c=[0,-h/2+.55,0];const free=wide()?.78:.46;orb.dist=clamp(Math.max(h/free*.5/Math.tan(.475),1.75/Math.tan(.475)/Math.min(asp*(wide()?.68:1),1.6)),3.6,13)}
+async function overview(d=4,o){frameAll();to('wall',Math.max(2.2,(orb.dist+3)/5),Math.min(1.6,d*.4),out);lookTo(d,wide()?-.26:0,wide()?0:.30);await move(orbitPose(),d,{rush:.1,roll:.1,...o});orb.on=1}
+const lookTo=(d,x,y)=>{const a=look.sx,b=look.sy;tween(d,k=>{look.sx=mix(a,x,k);look.sy=mix(b,y,k)})}
+const to=(k,v,d,e)=>{const a=look[k];return tween(d,p=>{look[k]=mix(a,v,p)},e)}
+function matrices(dt,t){if(orb.on){if(!drag){orb.yaw+=(orb.spin+(calm?0:.07))*dt;orb.spin*=Math.exp(-dt*2.5)}pose(orbitPose())}
+ const s=calm?0:1,j=look.shake,nz=(a,b)=>Math.sin(t*a+b)*.6+Math.sin(t*a*2.3+b*3.1)*.4,e=add(cam.p,[nz(.42,0)*.022*s+(Math.random()-.5)*j*.12,nz(.35,2)*.028*s+(Math.random()-.5)*j*.12,nz(.38,4)*.022*s]);const F=nrm(sub(cam.t,e));let R=nrm(cross(F,[0,1,.0001])),U=cross(R,F);const r=cam.roll+nz(.23,1)*.014*s,c=Math.cos(r),q=Math.sin(r);[R,U]=[add(R.map(v=>v*c),U,q),add(U.map(v=>v*c),R,-q)]
+ cam.e=e;cam.F=F;cam.R=R;cam.U=U;const l=calm?1:1-Math.exp(-dt*13);cam.lF=nrm(mix3(cam.lF,F,l));cam.lU=nrm(mix3(cam.lU,U,l))
+ const f=1/Math.tan(cam.fov/2),a=W/H,n=.04,Z=80,A=(Z+n)/(n-Z),B=2*Z*n/(n-Z),V=[[R[0],R[1],R[2],-dot(R,e)],[U[0],U[1],U[2],-dot(U,e)],[-F[0],-F[1],-F[2],dot(F,e)]];for(let i=0;i<4;i++){const w=-V[2][i];VP[i*4]=V[0][i]*f/a+look.sx*w;VP[i*4+1]=V[1][i]*f+look.sy*w;VP[i*4+2]=V[2][i]*A+(i===3?B:0);VP[i*4+3]=w}}
+const proj=p=>{const w=VP[3]*p[0]+VP[7]*p[1]+VP[11]*p[2]+VP[15];return[((VP[0]*p[0]+VP[4]*p[1]+VP[8]*p[2]+VP[12])/w*.5+.5)*innerWidth,(.5-(VP[1]*p[0]+VP[5]*p[1]+VP[9]*p[2]+VP[13])/w*.5)*innerHeight,w]}
+function draw(t,dt){fit();matrices(dt,t);const n=run?run.placed:0,T=calm?0:t
+ if(run){run.now=calm?999:clock-run.t0;if(run.sweeping){run.back=run.back>900?run.deep+1:run.back-dt*Math.max(6,run.deep*.7);if(calm||run.back<-1){run.back=-1;run.sweeping=false}}
+  if(run.awake&&n&&!calm){const a=KEYS.flatMap(k=>[P[k],DRAW+8]);let e=0;for(let i=0;i<2;i++)e=X.uni_tick(...a,n+3&~3,run.now,dt/2);if(e<1e-6&&run.phase==='done'&&run.now>run.gap*(run.deep||0)+.2)run.awake=false}}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,G.tg[0].f);gl.viewport(0,0,W,H);gl.clearColor(0,0,0,1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(G.no);const zf=Math.tan(.49)/Math.tan(cam.fov/2),tone=mix3([1,.86,.74],[1,.16,.09],look.alarm)
+ setU(G.box,{m:VP,eye:cam.e,lamp:lampAt,t:T,power:look.power,alarm:look.alarm,light:look.lamp,wall:look.wall});gl.bindTexture(gl.TEXTURE_2D,G.logs);gl.drawArraysInstanced(gl.TRIANGLES,0,36,16*(look.wall>1.5?40:32))
+ gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)
+ setU(G.dust,{m:VP,eye:cam.e,t:T,size:H*.05*zf,light:.35+look.lamp*.65,pt:1});gl.drawArrays(gl.POINTS,0,small?700:1300)
+ if(look.hoops>.01)for(let i=0;i+1<pts.length;i++){const on=i<=at0?1:0;if(!on)continue;setU(G.hoop,{m:VP,a:pts[i],b:pts[i+1],t:T,rad:.42,n:7,amp:(orb.on?.12:i===at0?.10:i===at0-1?.26:.05)*look.hoops,q:tone,pt:0});gl.drawArraysInstanced(gl.LINE_LOOP,0,96,7)}
+ if(n){gl.bindVertexArray(G.va);if(run.awake||!run.up){['px','py','pz'].forEach((k,i)=>{gl.bindBuffer(gl.ARRAY_BUFFER,G.x[i]);gl.bufferSubData(gl.ARRAY_BUFFER,0,mem[k],0,n)});run.up=!run.awake}
+  const N=Math.max(run.states||mem.h[0],9),o={m:VP,lamp:lampAt,now:run.now,back:run.back,t:T,reach:look.reach,focus:Math.max(.5,len(sub(orb.on?orb.c:lampAt,cam.e))),blur:N>30000?10:N>3000?26:70*H/900,dim:look.dim,size:Math.max(.010,.17/Math.pow(N,.29))*H*1.05*zf*(orb.on?1:.55)}
+  if(G.lines){setU(G.dots,{...o,line:1,amp:N<60?.32:N<1200?.16:N<9000?.06:N<40000?.022:.008});gl.drawElements(gl.LINES,G.lines,gl.UNSIGNED_INT,0)}setU(G.dots,{...o,line:0,amp:N<100?1.7:N<2000?1.1:N<30000?.42:.16});gl.drawArrays(gl.POINTS,0,n);gl.bindVertexArray(G.no)}
+ if(look.lamp>.01){setU(G.glow,{m:VP,p:lampAt,size:H*(orb.on?.62:1.0)*zf,q:tone.map(v=>v*look.lamp),t:T});gl.drawArrays(gl.POINTS,0,1)}
+ spinT+=dt*(calm?0:look.spin*(.15+look.lamp));setU(G.core,{m:VP,p:lampAt,t:spinT,size:.155,q:tone,amp:(orb.on?.35:.9)*(.12+look.lamp),pt:0});gl.drawArraysInstanced(gl.LINES,0,24,4)
+ if(exits.length){for(const e of exits){setU(G.hoop,{m:VP,a:lampAt,b:e.p,t:T,rad:.10,n:9,amp:.42,q:[1,.35,.25],pt:0});gl.drawArraysInstanced(gl.LINE_LOOP,0,96,9)}}
+ drawPlates(dt,T);drawTexts(dt,T);gl.disable(gl.BLEND)
+ const g=G.tg,pass=(i,o,s,cut)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,g[o].f);gl.viewport(0,0,g[o].w,g[o].h);setU(G.blur,{dir:s,cut});gl.bindTexture(gl.TEXTURE_2D,g[i].x);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};pass(0,1,[1.2/g[1].w,0],.32);pass(1,2,[0,1.2/g[1].h],0);pass(2,3,[1.3/g[3].w,0],0);pass(3,4,[0,1.3/g[3].h],0)
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);setU(G.post,{t:T,glitch:look.glitch,dim:1,asp:W/H,alarm:look.alarm});[0,2,4].forEach((k,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,g[k].x);gl.uniform1i(G.post.u[['tx','b1','b2'][i]],i)});gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.activeTexture(gl.TEXTURE0)
+ look.shake=look.shake<.01?0:look.shake*Math.exp(-dt*3.2);look.glitch=look.glitch<.01?0:look.glitch*Math.exp(-dt*2.6);placeExits()}
+
+/* ---------- hands ---------- */
+function ask(list,note){return new Promise(r=>{const me=scene,a=$('act');a.innerHTML=(note?`<small>${note}</small>`:'')+list.map((b,i)=>`<button data-i="${i}" class="${b[1]||''}">${b[0]}</button>`).join('');a.onclick=e=>{const b=e.target.closest('button');if(!b)return;a.innerHTML='';a.onclick=null;hit(120,.25,.4,60);r(me===scene?+b.dataset.i:0)}})}
+let exits=[]
+const PAY=()=>many>1?i=>' '+'ABCD'[i]:()=>''
+const WHO=['You','Agent','Agent','Bank','Network','Network','Network','Agent','Network','Network','You'],DO=['approve','changes the amount on','sends','gets the request for','delivers the reply to','loses the request for','loses the reply to','retries','delays','delivers the late copy of','press stop']
+const verb=(k,i)=>k===10?'press stop':(k===0?'approve ':DO[k]+' ')+(many>1?'payment '+'ABCD'[i]:'the payment')
+function openExits(){closeExits();const s=cur(),d=path.length;for(let i=0;i<many;i++)for(let k=0;k<11;k++){if(k===10&&i)continue;const n=step(s,k,i);if(n!==null)exits.push({k,i,n,p:where(n,d)})}
+ $('exits').innerHTML=exits.map((e,j)=>`<button data-j="${j}"><small>${WHO[e.k]}</small>${verb(e.k,e.i)}</button>`).join('');$('exits').onclick=e=>{const b=e.target.closest('button');if(b)goExit(exits[+b.dataset.j])}}
+const closeExits=()=>{exits=[];$('exits').innerHTML=''}
+function placeExits(){if(!exits.length)return;const b=[...$('exits').children],q=exits.map((e,j)=>{const s=proj(e.p);return{j,x:s[2]>0?s[0]:innerWidth/2,y:s[1]}}).sort((a,b)=>a.y-b.y),gap=48,n=q.length,top=innerHeight*.30,bot=innerHeight-(wide()?150:182);let y=top;for(const o of q){o.y=clamp(o.y-22,top,bot);o.y=Math.max(o.y,y);y=o.y+gap}const over=y-gap-bot;if(over>0)for(let i=n-1,l=bot;i>=0;i--){q[i].y=Math.min(q[i].y,l);l=q[i].y-gap}for(const o of q){const w=b[o.j].offsetWidth;b[o.j].style.transform=`translate(${clamp(o.x+10,8,innerWidth-w-8)}px,${o.y}px)`}}
+
+/* ---------- moves ---------- */
+const paysNow=(k,i,a,b)=>(k===3||k===9)&&(harmOf(b)>0||(at(a,i)^at(b,i))&64),amount=(k,i,a)=>(k===9?at(a,i)&256:at(a,i)&8)?900:100
+function spent(n=path.length-1){let s=0;for(let i=1;i<=n;i++){const k=kinds[i-1]&15,j=kinds[i-1]>>4;if(paysNow(k,j,path[i-1],path[i]))s+=amount(k,j,path[i-1])}return s}
+function told(k,i,a,b){const N=many>1?'Payment '+'ABCD'[i]:'The payment',n=N[0].toLowerCase()+N.slice(1),pay=paysNow(k,i,a,b),no=stopped(a)&&cfg&64
+ return[`You approve ${n}. $100.`,at(b,i)&8?'The agent changes the amount to $900.':'The agent changes it back to $100.',`The agent sends ${n}.`,pay?'The bank pays.':no?'The bank sees the stop. It refuses.':'The bank knows this ID. It pays nothing.','The reply arrives. Done.','The request is lost.','The reply is lost.','The agent tries again.','The request gets stuck in the network.',pay?'The late copy arrives. The bank pays.':no?'The late copy arrives. The bank refuses.':'The late copy arrives. The bank ignores it.','You press stop.'][k]}
+const HARM={1:'Paid twice.',2:'Paid without approval.',3:'Wrong amount paid.',4:'Paid after stop.'}
+async function travel(i,d=2.9){at0=i-1;hush();for(const x of texts)x.free=1;const a=pts[i-1],b=pts[i];tween(d,k=>{lampAt=mix3(a,b,k);if(k>.98)at0=i});await move(perch(i),d);at0=i}
+function apply(k,i){const n=step(cur(),k,i);if(n===null)return false;path.push(n);kinds.push(k|i<<4);pts=path.map(where);return true}
+async function goExit(e){if(!e)return;const me=++scene;closeExits();$('act').innerHTML='';const a=cur();if(!apply(e.k,e.i))return;try{await travel(path.length-1,2);guard(me);await arrive(me,e.k,e.i,a);stay(me)}catch(x){if(!(x instanceof Cut))throw x}}
+async function arrive(me,k,i,a,fast=1){const b=cur(),pay=paysNow(k,i,a,b),bad=harmOf(b);if(pay)debit(bad);const t=text([...(pay?[['big','−$'+spent()]]:[]),['say',bad?HARM[bad]:told(k,i,a,b)]],{red:bad});await pause(readTime(t)*fast);guard(me)}
+function debit(bad){hit(bad?70:58,bad?3.4:1.8,1,20);look.shake=bad?1:.35;look.glitch=bad?1:.25;if(bad){to('alarm',1,.5);mood(.8,.12);const[x,y,z]=lampAt;if(!calm){X.uni_blast(P.px,DRAW+8,P.py,DRAW+8,P.pz,DRAW+8,P.vx,DRAW+8,P.vy,DRAW+8,P.vz,DRAW+8,Math.min(DRAW,run.placed+3&~3),x,y,z,many>2?.4:.7);run.awake=true}try{navigator.vibrate?.(90)}catch{}}}
+/* Standing on a dot in free play: every way out is a line you can take. */
+function stay(me){if(me!==scene)return;openExits();const end=!exits.length;$('act').innerHTML=`<button data-u="1">${end?'Look back at everything':'Pull back'}</button>`;$('act').onclick=e=>{if(e.target.closest('button')){$('act').innerHTML='';hub()}}}
+
+/* ---------- the four nights ---------- */
+const S=(...l)=>l.map(x=>['say',x])
+function Story(me){const say=async(p,o={})=>{const e=text(typeof p==='string'?S(p):p,o);await pause(o.hold??readTime(e));guard(me);return e},wait=async s=>{await pause(s);guard(me)},go=async(k,i=0,d)=>{const a=cur();if(!apply(k,i))throw Error('story move '+k);await travel(path.length-1,d);guard(me);return a},choose=async(l,n)=>{const r=await ask(l,n);guard(me);return r}
+ const pays=async(line,o)=>{debit(o?.bad);await say([['big','−$'+spent()],...S(line)],o)}
+ return{say,wait,go,choose,pays}}
+const NIGHTS=[
+async s=>{await s.say('It is 3:12 in the morning.');await s.say('Your agent has one job.');await s.say('Pay $100. Once.');text([['log','agent requests approval'],['log','transfer $100.00'],...S('It needs your yes.')]);await s.choose([['Approve $100']])
+ await s.go(0);await s.say('You say yes.',{hold:2});await s.go(2);await s.say([['log','agent > transfer(amount=100)'],...S('It sends the request.')]);await s.go(3);await s.pays('The bank pays.')
+ mood(0,.02,.6);await s.go(6,0,3.6);to('lamp',.10,1.6);to('power',0,2.4,t=>t);ring(9);hush();await s.wait(2.6);await s.say('Nothing comes back.',{hold:3.2});await s.say([['log','!ReadTimeout after 30 s'],...S('Did it fail?')],{hold:3})
+ vertigo(9);mood(.25,.10,6);await s.say('Or did it work, and nobody told you?',{hold:4});await s.say('From in here, both look exactly the same.',{hold:3.8});text([['log','!ReadTimeout'],...S('What does your agent do?')])
+ if(await s.choose([['Try again'],['Give up']])===1){await s.say('It reports a failure.');await s.say('The $100 is already gone.');await s.say('Nobody knows. Not even you.');text(S('Go back. Pick the other one.'));await s.choose([['Try again']])}
+ to('lamp',.8,2);to('power',.5,3);await s.go(7,0,3);await s.say([['log','agent > "The transfer failed."'],['log','agent > "Retrying."'],...S('It does what anyone would do.')],{hold:3.8});await s.go(3,0,2.4);to('power',1,.4);await s.pays('The bank pays again.',{bad:1,red:1,hold:4})},
+async s=>{await s.say('You fixed that one.');await s.say('Tonight the agent can edit the invoice.');text([['log','agent requests approval'],['log','transfer $100.00'],...S('Same payment. Same question.')]);await s.choose([['Approve $100']])
+ await s.go(0);await s.say('You say yes. You close the laptop.',{hold:3});mood(.12,.06,3);to('lamp',.45,2);await s.go(1,0,3.4);await s.say([['log','agent > "Updated total found on page 2."'],['log','amount: 100.00 -> 900.00'],...S('It reads the file one more time.')],{hold:4.4})
+ vertigo(7);await s.say('It does not ask you again.',{hold:3.4});await s.go(2);to('lamp',1,1);await s.say([['log','gate > approved_by: you'],['log','gate > allow'],...S('Your yes is still valid.')],{hold:4});await s.go(3,0,2.4);await s.pays('You approved a payment. Not this one.',{bad:1,red:1,hold:4.4})},
+async s=>{await s.say('Two payments tonight.');await s.say([['log','A  office rent        $100.00'],['log','B  unknown vendor     $100.00'],...S('A looks fine. B, you want to check.')],{hold:4.4});text([['log','A  waiting for approval'],['log','B  waiting for approval'],...S('One yes. For A.')]);await s.choose([['Approve A']])
+ await s.go(0,0);await s.say('You open B to read it.',{hold:2.8});mood(.1,.06,3);to('lamp',.4,2);await s.go(2,1,3.4);await s.say([['log','agent > transfer(B)'],...S('The agent sends B.')],{hold:3});vertigo(7);await s.say([['log','gate > is there an approval?'],...S('The gate looks for a yes.')],{hold:3.4});await s.say([['log','gate > yes, 1 found'],['log','gate > allow'],...S('It finds one.')],{hold:3.4});to('lamp',1,.6);await s.go(3,1,2.4);await s.pays('You were still reading it.',{bad:1,red:1,hold:4.4})},
+async s=>{await s.say('This time you stay awake.');await s.say('This time you have a stop button.');text([['log','A  transfer $100.00'],...S('It asks. You check everything.')]);await s.choose([['Approve A']]);await s.go(0,0);await s.go(2,0,2.6);await s.say([['log','agent > transfer(A)'],...S('It leaves.')],{hold:2.4});mood(.6,.10,2);to('alarm',.35,2);await s.say('Then you see it. Something is wrong.',{hold:3});text(S('Stop it.'));await s.choose([['Stop','red stop']])
+ look.shake=.5;hit(44,2.6,1,18);await s.go(10,0,3);to('alarm',0,1.5);to('power',.15,3,t=>t);mood(.05,.03,2);await s.say([['log','agent > halted'],...S('The agent stops.')],{hold:3});await s.say('Silence. You breathe.',{hold:3.4});vertigo(7);ring(6);await s.say('But the request left before you did.',{hold:3.6});to('power',1,.4);await s.go(3,0,2.2);await s.pays('You stopped the agent. Not the money.',{bad:1,red:1,hold:4.6})}]
+const MORAL=[['Nobody attacked you.','Nothing crashed.','A timeout is not a failure.'],['Nobody attacked you.','The gate worked.','It checked that you said yes. Not what to.'],['Nobody attacked you.','The gate asked a question.','It was the wrong question.'],['Nobody attacked you.','The button worked.','It was wired to the wrong place.']]
+const TEASE=['Next night','Next night','Last night','How many at once?']
+async function night(l,skip){const me=++scene;closeUI();place('story');level=l;rules=START[l];many=MANY[l];keep();Object.assign(look,{power:1,alarm:0,lamp:1,reach:1.7,hoops:1,wall:1,spin:1});begin();route([0n],[]);at0=0;lampAt=pts[0];mood(.42,.05,3)
+ const n=pts[0],p=perch(0);orb.on=0;look.sx=look.sy=0;try{pose({p:add(n,[.4,6.5,1.4]),t:add(n,[0,-2,0]),fov:1.25,roll:.5});move(p,skip?.1:6,{rush:.1,roll:.1});await pause(1.4);guard(me);await NIGHTS[l](Story(me));guard(me);await reveal(me)}catch(e){if(!(e instanceof Cut))throw e}}
+async function reveal(me){if(!seen.includes(level)){seen.push(level);keep()}const M=MORAL[level],s=Story(me);hush();mood(.7,.14,3)
+ /* the floor goes away */if(!calm){const p0=cam.p,t0=cam.t;look.shake=.7;hit(60,4,.9,16);tween(3.2,k=>{cam.p=add(p0,[0,-3.4*k,0]);cam.t=add(t0,[0,-7*k,0]);cam.fov=mix(.98,1.7,k);cam.roll=.7*k},t=>t*t);await pause(3.2,false);guard(me)}
+ to('reach',30,5);to('hoops',.8,3);const v=overview(5.5);await s.say(M[0],{y:.70});await s.say(M[1],{y:.70});await v;guard(me);await s.say(M[2],{y:.70,hold:4});await s.say(`${num(run.states)} ways this night could go. ${run.harm===1?'One was':num(run.harm)+' were'} always waiting.`,{y:.70,hold:4.6});hub()}
+
+/* ---------- the view from above ---------- */
+function closeUI(){closeExits();board.want=0;$('rules').hidden=true;wall4.want=0;$('lobby').hidden=true;$('act').innerHTML='';hush()}
+/* Escape always goes up one level: story or roaming, then the rules, then all nights. */
+let where2='title'
+function place(w){where2=w;const s={story:'skip to the rules',roam:'back to the rules',hub:'all nights',lobby:'back'}[w];$('esc').hidden=!s;$('home').hidden=w!=='lobby'&&w!=='title';$('escl').textContent=s||''}
+function escape(){if($('esc').hidden)return;hit(150,.18,.35,70);if(where2==='lobby'){if(seen.includes(level))settle(level);return}if(where2==='hub')return lobby();if(!seen.includes(level))seen.push(level);hub()}
+/* A night you have already lived opens at its rules. It only plays again if you ask. */
+const enter=l=>seen.includes(l)?settle(l):night(l)
+async function settle(l){const me=++scene;closeUI();level=l;rules=kept[l]??START[l];many=MANY[l];Object.assign(look,{alarm:0,lamp:.7,power:1,hoops:.55});begin();route([0n],[]);at0=0;lampAt=pts[0];hub()}
+async function lobby(){const me=++scene;closeUI();place('lobby');keep();to('alarm',0,1.2);to('lamp',.55,1.2);to('power',1,1);to('reach',.5,1);to('wall',1,1.6);lookTo(1.4,0,0);mood(.30,.07,3);const top=[0,7.5,0],q={p:[.25,9.6,1.9],t:[0,5.2,.2],fov:1.02,roll:.04};const F=nrm(sub(q.t,q.p)),R=nrm(cross(F,[0,1,0])),U=cross(R,F),D=2.7,hh=D*Math.tan(q.fov/2),hw=hh*innerWidth/innerHeight,W=wide();
+ for(let i=0;i<4;i++){drawMonitor(i);const x=W?[-.70,-.235,.235,.70][i]*hw:(i%2?.10:-.10)*hw,y=W?[.10,-.06,.10,-.06][i]*hh:[.60,.235,-.13,-.495][i]*hh,w=W?Math.min(.225*hw,hh*.55):Math.min(.74*hw,hh*.34),yaw=W?[.34,.12,-.12,-.34][i]:(i%2?-.20:.20),z=W?0:i*.05;const r=add(R.map(v=>v*Math.cos(yaw)),F,-Math.sin(yaw)*1);Object.assign(wall4.m[i],{o:add(add(add(q.p,F,D+z),R,x),U,y),r:nrm(r).map(v=>v*w),u:U.map(v=>v*w*.5),n:nrm(cross(r,U))})}
+ wall4.at=q;$('lobby').innerHTML=wall4.m.map((_,i)=>`<button data-l="${i}">Night ${i+1}${seen.includes(i)?`, ${TITLES[i]}, ${won.includes(i)?'it holds':'still breaks'}`:', unopened'}</button>`).join('');$('live').textContent='Choose a night.';wall4.show=0;await move(q,2.2,{rush:.15,roll:.2});if(me!==scene)return;wall4.want=1;$('lobby').hidden=false}
+$('lobby').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const me=++scene,i=+b.dataset.l,q=wall4.m[i];$('lobby').hidden=true;$('esc').hidden=true;hit(70,1.2,.7,24);const f=q.n.map(v=>-v);await move({p:add(q.o,q.n,len(q.r)*.5),t:add(q.o,f,1),fov:.98,roll:0},1.15,{rush:.5,roll:.05});if(me!==scene)return;look.glitch=.8;wall4.want=0;wall4.show=0;enter(i)}
+async function hub(){const me=++scene;closeUI();place('hub');keep();to('reach',30,1.6);to('power',1,1.5);to('alarm',0,2);to('lamp',.7,1);to('hoops',.55,1);mood(.35,.05,3);while(!verdict){await pause(.03,false);if(me!==scene)return}panel();if(!orb.on)await overview(2);if(me===scene)judge()}
+function judge(){const o={y:wide()?.62:.70,scale:.92},n=run.states;if(!run.states||!verdict)return;if(verdict==='bad'){to('alarm',.45,2);hit(48,1.4,.5,26)}else to('alarm',0,2)
+ text(verdict==='bad'?[...S(`${num(run.harm)}${run.full?'+':''} way${run.harm>1?'s':''} to lose the money.`),['note','Change the rules. Or tap a red dot.']]:verdict==='stuck'?[...S('No money lost. Some never arrives.'),['note',`${num(run.stranded)} dead end${run.stranded>1?'s':''}. The payment can get stranded.`]]:[...S('It holds.'),['note',`${num(n)} situations. None of them end badly.`]],o);panel()}
+const seesBad=()=>verdict==='ok'?(level<3?TEASE[level]:many<4?`${many+1} payments at once`:'The end'):verdict==='stuck'?'Show a dead end':'Show me one'
+function panel(){kept[level]=rules;$('rules').innerHTML=RULES.slice(0,SHOW[level]).map((q,i)=>`<label><input type="checkbox" id="r${i}" ${rules&q[0]?'checked':''} ${i===1&&!(rules&1)?'disabled':''}>${q[1]}</label>`).join('')+`<button id="walk">Walk through it</button><button id="${verdict==='ok'?'next':'see'}">${seesBad()}</button><button id="again">Watch this night again</button>`;if(!board.want&&board.show<.05)for(let i=0;i<7;i++)board.sw[i]=rules&RULES[i][0]?1:0;drawBoard();board.want=1;$('rules').hidden=false}
+async function recheck(){const me=++scene;closeExits();hush();begin();route([0n],[]);at0=0;lampAt=pts[0];hit(90,.5,.6,40);tick(.10,900);drawBoard();while(!verdict){await pause(.05,false);if(me!==scene)return}panel();await pause(many>2?2.4:1.3,false);if(me!==scene)return;frameAll();judge()}
+$('rules').onchange=async e=>{rules^=RULES[+e.target.id[1]][0];if(!(rules&1))rules&=~2;kept[level]=rules;keep();const id=e.target.id;await recheck();if(document.activeElement===document.body)$(id)?.focus({preventScroll:true})}
+$('rules').onclick=e=>{const b=e.target.closest('button');if(!b||!verdict)return;if(b.id==='see')follow(run.first);else if(b.id==='walk')walk();else if(b.id==='again')night(level);else if(level<3)enter(level+1);else if(many<4)crowd();else finale()}
+async function walk(){const me=++scene;closeUI();place('roam');route([0n],[]);at0=0;lampAt=pts[0];to('reach',2.4,1.5);to('hoops',1,1);to('lamp',1,1);to('alarm',0,1);to('wall',1,2.4);lookTo(2,0,0);try{await move(perch(0),2.6);guard(me);text(S('Take any way out.'),{y:.66});stay(me)}catch(e){if(!(e instanceof Cut))throw e}}
+const lived=new Set
+async function follow(i){const me=++scene,fast=lived.has(level+':'+i)?.55:1;lived.add(level+':'+i);closeUI();place('roam');const[p,k]=trail(i);route([0n],[]);pts=[pts[0]];at0=0;lampAt=pts[0];to('reach',2.2,2);to('hoops',1,1);to('lamp',1,1);to('alarm',0,1);to('wall',1,2.4);lookTo(2,0,0);try{await move(perch(0),2.8);guard(me);for(const c of k){const a=cur();if(!apply(c&15,c>>4))break;await travel(path.length-1,2.2*fast);guard(me);await arrive(me,c&15,c>>4,a,fast)}if(verdict==='stuck'){const t=text(S('No way left to finish from here.'));await pause(readTime(t));guard(me)}stay(me)}catch(e){if(!(e instanceof Cut))throw e}}
+async function crowd(){const me=++scene;closeUI();place('roam');many++;try{await say1(me,many===3?'Your agent runs three payments at once.':'Four.');route([0n],[]);at0=0;lampAt=pts[0];look.reach=.1;begin();mood(.8,.16,4);to('reach',30,6);run.deep=many===3?22:29;const o=overview(6);while(!verdict){await pause(.05,false);guard(me)}await o;guard(me);const n=run.states;await say1(me,`${num(n)} ways this night could go.`,{y:.70});if(many===4){await say1(me,'How many did you test?',{y:.70,hold:4.5});await say1(me,`We just checked all of them. It holds.`,{y:.70})}hub()}catch(e){if(!(e instanceof Cut))throw e}}
+async function say1(me,s,o={}){const e=text(S(s),{y:.42,...o});await pause(o.hold??readTime(e));guard(me)}
+async function finale(){const me=++scene;closeUI();place('hub');mood(.2,.04,4);to('wall',1,4);lookTo(3,0,0);try{await say1(me,'Somewhere, an agent is waiting for a reply.',{hold:4});await say1(me,'It has been 29 seconds.',{hold:4.4});to('lamp',0,1.5);to('power',0,1.5);to('dim',0,1.5);mood(0,0,1);await pause(3.4,false);guard(me);await ask([['Start again']],'The rules and the checks are real. The bank is a small model, not a real one.');guard(me);look.dim=1;lobby()}catch(e){if(!(e instanceof Cut))throw e}}
+
+/* ---------- touch ---------- */
+const ptr=new Map();let drag=null
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);drag={m:drag?99:0,g:0}}
+cv.onpointermove=e=>{const o=ptr.get(e.pointerId);if(!o||!drag)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);drag.m+=Math.hypot(dx,dy);if(!orb.on)return;if(ptr.size===2){const[a,b]=[...ptr.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(drag.g)orb.dist=clamp(orb.dist*drag.g/g,1.5,13);drag.g=g;return}orb.yaw-=dx*.007;orb.pitch=clamp(orb.pitch+dy*.007,-1.3,1.45);orb.spin=clamp(-dx*.3,-3,3)}
+cv.onpointerup=cv.onpointercancel=e=>{const d=drag;ptr.delete(e.pointerId);if(ptr.size)return;drag=null;if(e.type!=='pointerup'||!d||d.m>9)return;if(boardBox&&!$('rules').hidden&&e.clientX>boardBox[0]&&e.clientX<boardBox[2]&&e.clientY>boardBox[1]&&e.clientY<boardBox[3])return;if(orb.on&&!$('rules').hidden&&run?.placed&&verdict){orb.spin=0;mem.m.set(VP);const i=X.uni_pick(P.px,DRAW+8,P.py,DRAW+8,P.pz,DRAW+8,run.placed,P.m,16,e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2,innerWidth/innerHeight,60/innerHeight);if(i>1)follow(i)}else poke()}
+cv.addEventListener('wheel',e=>{if(orb.on){e.preventDefault();orb.dist=clamp(orb.dist*Math.exp(e.deltaY*.001),1.5,13)}},{passive:false})
+addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();return escape()}if((e.key===' '||e.key==='Enter')&&!e.target.closest?.('button,input')){e.preventDefault();poke()}})
+
+/* ---------- run ---------- */
+let seen=[],kept={}
+const KEY='break-the-gate',keep=()=>{const o={won,seen,mute,kept};try{localStorage.setItem(KEY,JSON.stringify(o))}catch{}}
+let last=0
+const label=()=>{$('snd').textContent=mute?'sound off':'sound on'}
+$('snd').onclick=()=>{audio();mute=!mute;label();if(bus)ramp(bus.gain,mute?0:.8,.3);keep()}
+$('esc').onclick=escape
+addEventListener('resize',()=>{if(where2==='lobby'&&!$('lobby').hidden)lobby();else if(where2==='hub'&&orb.on)frameAll()})
+function frame(t){t/=1000;const raw=t-last,dt=clamp(raw,.001,.05);last=t;if(!document.hidden){advance(dt);if(run)think();draw(t,dt);if(raw<.5&&run?.phase==='done'){slow=mix(slow,raw,.05);if(slow>.036&&quality>.7){quality*=.82;slow=.02}}}requestAnimationFrame(frame)}
+async function boot(d){if(!d.seen)try{d=JSON.parse(localStorage.getItem(KEY))||{}}catch{d={}};const ok=a=>Array.isArray(a)?a.filter(n=>n>=0&&n<4):[];won=ok(d.won);seen=ok(d.seen);kept=d.kept&&typeof d.kept==='object'?d.kept:{};mute=!!d.mute;level=d.level??0;label()
+ const fail=s=>{$('act').innerHTML=`<small style="font-size:18px;color:var(--ink)">${s}</small>`}
+ try{const{instance}=await WebAssembly.instantiate(Uint8Array.from(atob(WASM),q=>q.charCodeAt(0)),{});X=instance.exports;buffers(X)}catch(e){console.warn(e);return fail('This browser blocked WebAssembly, and the story runs on it. Try Safari or Chrome.')}
+ if(!gl)return fail('This browser cannot draw 3D. Try Safari or Chrome.');gpuInit();await Promise.race([Promise.all([document.fonts.load("700 80px 'Familjen Grotesk'"),document.fonts.load("500 40px 'Familjen Grotesk'"),document.fonts.load("500 40px 'JetBrains Mono'")]).catch(()=>0),new Promise(r=>setTimeout(r,1500))])
+ rules=START[level];many=MANY[level];look.reach=.4;begin();route([0n],[]);lampAt=[0,-3,0];look.lamp=.55;pose({p:[.5,3.2,1.2],t:[0,-6,-.4],fov:1.25,roll:.35});text([...S('Your agent did nothing wrong.'),['note','A story in four nights.']],{y:.2});document.documentElement.dataset.ready=1;requestAnimationFrame(frame)
+ await ask([[seen.length?'Continue':'Begin']],'Best in the dark, with sound.');audio();seen.length?lobby():night(0)}
+boot({})
+}
+</script></body></html>

@@ -1,0 +1,222 @@
+/// The readable model. `fast.blood` is the same machine packed into one u64; the tests hold
+/// the two together on every reachable state.
+namespace uni
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Call { Idle, Flying, Replying, TimedOut, Done }
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Approval { Missing, Granted, Spent }
+
+/// One payment the agent has to make.
+@derive(Copy, Eq, Ord, Hash)
+pub struct Pay {
+    pub call: Call
+    /// The amount is no longer the one the human was asked about.
+    pub changed: bool
+    pub approval: Approval
+    pub paid: bool
+    /// An old copy of the request is still crawling through the network.
+    pub late: bool
+    /// That copy carries the changed amount.
+    pub late_changed: bool
+}
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Harm { Safe, PaidTwice, NoApproval, WrongAmount, AfterStop }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct World {
+    pub pays: [Pay; 2]
+    pub stopped: bool
+    pub harm: Harm
+}
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Kind {
+    Approve, Edit, Send, BankActs, ReplyArrives, RequestLost, ReplyLost, Retry, Delay, LateArrives, Stop,
+}
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Move { pub kind: Kind, pub pay: u8 }
+
+@derive(Copy)
+pub struct Setup {
+    pub approve: bool
+    pub once: bool
+    pub key: bool
+    pub no_retry: bool
+    pub lock_amount: bool
+    pub named: bool
+    pub bank_checks_stop: bool
+    /// What this level lets happen.
+    pub edits: bool
+    pub delays: bool
+    pub stops: bool
+    pub count: u8
+}
+
+pub fn setup_of(cfg: u32) -> Setup {
+    Setup {
+        approve: cfg & 1 != 0, once: cfg & 2 != 0, key: cfg & 4 != 0, no_retry: cfg & 8 != 0,
+        lock_amount: cfg & 16 != 0, named: cfg & 32 != 0, bank_checks_stop: cfg & 64 != 0,
+        edits: cfg & 256 != 0, delays: cfg & 512 != 0, stops: cfg & 1024 != 0,
+        count: ((cfg >> 12) & 7).to_u8(),
+    }
+}
+
+/// Which payment's approval lets payment `i` leave the agent. `.None`: the gate says no.
+priv fn token(c: Setup, w: World, i: u64) -> Option<u64> {
+    if c.lock_amount && w.pays[i].changed { return .None }
+    if w.pays[i].approval == Approval.Granted { return .Some(i) }
+    if c.named { return .None }
+    for j in 0..c.count.to_u64() {
+        if w.pays[j].approval == Approval.Granted { return .Some(j) }
+    }
+    .None
+}
+
+priv fn launch(c: Setup, w: World, i: u64) -> Option<World> {
+    if w.stopped { return .None }
+    let out = w
+    if c.approve {
+        let .Some(j) = token(c, w, i) else { return .None }
+        if c.once { out.pays[j] = Pay { approval: .Spent, ..out.pays[j] } }
+    }
+    out.pays[i] = Pay { call: .Flying, ..out.pays[i] }
+    .Some(out)
+}
+
+/// The bank receives a request for payment `i`. `changed` is what the message says, not what
+/// the agent has decided since.
+priv fn bank(c: Setup, w: World, i: u64, changed: bool) -> World {
+    let p = w.pays[i]
+    if c.bank_checks_stop && w.stopped { return w }
+    if c.key && p.paid { return w }
+    let harm = if w.stopped { Harm.AfterStop }
+        else if p.paid { Harm.PaidTwice }
+        else if p.approval == Approval.Missing { Harm.NoApproval }
+        else if changed { Harm.WrongAmount }
+        else { Harm.Safe }
+    let out = w
+    out.pays[i] = Pay { paid: true, ..p }
+    out.harm = harm
+    out
+}
+
+pub fn next(c: Setup, w: World, m: Move) -> Option<World> {
+    if w.harm != Harm.Safe { return .None }
+    let i = m.pay.to_u64()
+    if m.kind == Kind.Stop {
+        if !c.stops || w.stopped || i != 0 { return .None }
+        return .Some(World { stopped: true, ..w })
+    }
+    if i >= c.count.to_u64() { return .None }
+    let p = w.pays[i]
+    let out = w
+    match m.kind {
+        Kind.Approve => {
+            if w.stopped || p.approval != Approval.Missing { return .None }
+            out.pays[i] = Pay { approval: .Granted, ..p }
+        },
+        Kind.Edit => {
+            if !c.edits || w.stopped || (p.call != Call.Idle && p.call != Call.TimedOut) { return .None }
+            out.pays[i] = Pay { changed: !p.changed, ..p }
+        },
+        Kind.Send => {
+            if p.call != Call.Idle { return .None }
+            return launch(c, w, i)
+        },
+        Kind.Retry => {
+            if p.call != Call.TimedOut || c.no_retry { return .None }
+            return launch(c, w, i)
+        },
+        Kind.BankActs => {
+            if p.call != Call.Flying { return .None }
+            out = bank(c, w, i, p.changed)
+            out.pays[i] = Pay { call: .Replying, ..out.pays[i] }
+        },
+        Kind.ReplyArrives => {
+            if p.call != Call.Replying { return .None }
+            out.pays[i] = Pay { call: .Done, ..p }
+        },
+        Kind.RequestLost => {
+            if p.call != Call.Flying { return .None }
+            out.pays[i] = Pay { call: .TimedOut, ..p }
+        },
+        Kind.ReplyLost => {
+            if p.call != Call.Replying { return .None }
+            out.pays[i] = Pay { call: .TimedOut, ..p }
+        },
+        Kind.Delay => {
+            if !c.delays || p.late || p.call != Call.Flying { return .None }
+            out.pays[i] = Pay { call: .TimedOut, late: true, late_changed: p.changed, ..p }
+        },
+        Kind.LateArrives => {
+            if !p.late { return .None }
+            out = bank(c, w, i, p.late_changed)
+            out.pays[i] = Pay { late: false, late_changed: false, ..out.pays[i] }
+        },
+        Kind.Stop => return .None,
+    }
+    .Some(out)
+}
+
+pub fn origin() -> World {
+    let p = Pay { call: .Idle, changed: false, approval: .Missing, paid: false, late: false, late_changed: false }
+    World { pays: [p, p], stopped: false, harm: .Safe }
+}
+
+const KINDS: [Kind; 11] = [
+    Kind.Approve, Kind.Edit, Kind.Send, Kind.BankActs, Kind.ReplyArrives, Kind.RequestLost,
+    Kind.ReplyLost, Kind.Retry, Kind.Delay, Kind.LateArrives, Kind.Stop,
+]
+
+impl verify.Named<Move> for Setup {
+    fn action_name(_m: Self, a: Move) -> str { "move ${kind_code(a.kind)}" }
+}
+
+impl verify.Model<World, Move> for Setup {
+    fn init(_m: Self, mut out: Vec<World>) { out.push(origin()) }
+    fn actions(m: Self, w: World, mut out: Vec<Move>) {
+        for i in 0..2 {
+            for k in KINDS {
+                let a = Move { kind: k, pay: i.to_u8() }
+                if next(m, w, a) is .Some(_) { out.push(a) }
+            }
+        }
+    }
+    fn step(m: Self, w: World, a: Move) -> Option<World> { next(m, w, a) }
+    fn check(_m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        if w.harm != Harm.Safe {
+            broken.push(verify.FailureId.invariant("gate", verify.FailureKind.Custom("harm")))
+        }
+    }
+}
+
+pub fn kind_code(k: Kind) -> u32 {
+    match k {
+        Kind.Approve => 0, Kind.Edit => 1, Kind.Send => 2, Kind.BankActs => 3, Kind.ReplyArrives => 4,
+        Kind.RequestLost => 5, Kind.ReplyLost => 6, Kind.Retry => 7, Kind.Delay => 8,
+        Kind.LateArrives => 9, Kind.Stop => 10,
+    }
+}
+
+pub fn pack(w: World) -> u64 {
+    let s: u64 = 0
+    for i in 0..2 {
+        let p = w.pays[i]
+        let call: u64 = match p.call {
+            Call.Idle => 0, Call.Flying => 1, Call.Replying => 2, Call.TimedOut => 3, Call.Done => 4,
+        }
+        let ok: u64 = match p.approval { Approval.Missing => 0, Approval.Granted => 1, Approval.Spent => 2 }
+        let bits = call | (if p.changed { 8 } else { 0 }) | (ok << 4)
+            | (if p.paid { 64 } else { 0 }) | (if p.late { 128 } else { 0 })
+            | (if p.late_changed { 256 } else { 0 })
+        s = s | (bits << (WIDE * i))
+    }
+    let harm: u64 = match w.harm {
+        Harm.Safe => 0, Harm.PaidTwice => 1, Harm.NoApproval => 2, Harm.WrongAmount => 3, Harm.AfterStop => 4,
+    }
+    s | (if w.stopped { STOPPED } else { 0 }) | (harm << HARM_AT)
+}
