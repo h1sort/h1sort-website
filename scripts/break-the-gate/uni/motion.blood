@@ -1,0 +1,186 @@
+/// Where each situation sits in space, and how it gets there.
+///
+/// A payment's own state picks a point on a wheel. The next payment hangs a smaller, turned
+/// copy of the whole wheel on every one of those points, and so on: the picture is the product
+/// of the machines, so two payments really do look like a universe of universes.
+namespace uni
+
+const SHRINK: f32 = 0.34
+
+/// Fills `wheel` with x, y, z for each of the 1024 states of each of five payments.
+pub fn build_wheel(mut wheel: [f32]) {
+    let size: f32 = 1.0
+    let turn: f32 = 0.0
+    for i in 0..5 {
+        let (sa, ca) = (std.f32.sin(turn * 1.13), std.f32.cos(turn * 1.13))
+        let (sb, cb) = (std.f32.sin(turn * 0.71), std.f32.cos(turn * 0.71))
+        for v in 0..1024 {
+            let call = (v & CALL).to_f32()
+            let ok = ((v & OK) >> 4).to_f32()
+            let paid: f32 = if v & PAID != 0 { 1.0 } else { 0.0 }
+            let around = call * 1.2566371 + paid * 0.42
+            let out: f32 = 1.0
+            if v & CHANGED != 0 { out += 0.30 }
+            if v & LATE != 0 { out -= 0.28 }
+            if v & LATE_CHANGED != 0 { out -= 0.14 }
+            let x = std.f32.cos(around) * out
+            let z = std.f32.sin(around) * out
+            let y = (ok - 0.8) * 0.52 + paid * 0.12
+            let (y1, z1) = (y * ca - z * sa, y * sa + z * ca)
+            let (x2, z2) = (x * cb + z1 * sb, z1 * cb - x * sb)
+            let at = (i * 1024 + v) * 3
+            wheel[at] = x2 * size
+            wheel[at + 1] = y1 * size
+            wheel[at + 2] = z2 * size
+        }
+        size *= SHRINK
+        turn += 1.0
+    }
+}
+
+/// Resting places for situations `from..to`, and when each one appears.
+pub fn place(states: [u64], depth: [u8], wheel: [f32], mut tx: [f32], mut ty: [f32], mut tz: [f32], mut born: [f32], from: u32, to: u32, count: u32, gap: f32, drop: f32) {
+    for k in from.to_u64()..to.to_u64() {
+        let s = states[k]
+        let x: f32 = 0.0
+        let y: f32 = 0.0
+        let z: f32 = 0.0
+        for i in 0..count.to_u64() {
+            let at = (i * 1024 + ((s >> (WIDE * i)) & 1023)) * 3
+            x += wheel[at]
+            y += wheel[at + 1]
+            z += wheel[at + 2]
+        }
+        if s & STOPPED != 0 {
+            // Everything after the stop button lives in a second, smaller sky underneath.
+            x *= 0.62
+            y = y * 0.62 - 1.95
+            z *= 0.62
+        }
+        if s >> HARM_AT != 0 {
+            x *= 1.22
+            y *= 1.22
+            z *= 1.22
+        }
+        tx[k] = x
+        // Every move takes you deeper.
+        ty[k] = y - depth[k].to_f32() * drop
+        tz[k] = z
+        born[k] = depth[k].to_f32() * gap
+    }
+}
+
+/// Everyone starts where the situation they came from will be, and is thrown outwards.
+pub fn scatter(parent: [u32], tx: [f32], ty: [f32], tz: [f32], mut px: [f32], mut py: [f32], mut pz: [f32], mut vx: [f32], mut vy: [f32], mut vz: [f32], from: u32, to: u32) {
+    for k in from.to_u64()..to.to_u64() {
+        let p = parent[k].to_u64()
+        px[k] = tx[p]
+        py[k] = ty[p]
+        pz[k] = tz[p]
+        vx[k] = (tz[k] - tz[p]) * 5.0
+        vy[k] = (ty[k] - ty[p]) * 2.0 + 0.7
+        vz[k] = (tx[p] - tx[k]) * 5.0
+    }
+}
+
+/// One spring step, four situations at a time. Returns how far from rest the busiest one is.
+pub fn tick(tx: [f32], ty: [f32], tz: [f32], mut px: [f32], mut py: [f32], mut pz: [f32], mut vx: [f32], mut vy: [f32], mut vz: [f32], born: [f32], count: u32, now: f32, dt: f32) -> f32 {
+    let n = count.to_u64()
+    let clock = std.simd.f32x4.splat(now)
+    let step = std.simd.f32x4.splat(dt)
+    let zero = std.simd.f32x4.splat(0.0)
+    let pull = std.simd.f32x4.splat(46.0)
+    let drag = std.simd.f32x4.splat(9.5)
+    let busy = zero
+    let i: u64 = 0
+    while i + 4 <= n {
+        // Not born yet: no time passes for it.
+        let h = std.simd.f32x4.select(std.simd.f32x4.load_slice(born, i) <= clock, step, zero)
+        let ex = std.simd.f32x4.load_slice(tx, i) - std.simd.f32x4.load_slice(px, i)
+        let ey = std.simd.f32x4.load_slice(ty, i) - std.simd.f32x4.load_slice(py, i)
+        let ez = std.simd.f32x4.load_slice(tz, i) - std.simd.f32x4.load_slice(pz, i)
+        let ux = std.simd.f32x4.load_slice(vx, i)
+        let uy = std.simd.f32x4.load_slice(vy, i)
+        let uz = std.simd.f32x4.load_slice(vz, i)
+        ux = ux + (ex * pull - ux * drag) * h
+        uy = uy + (ey * pull - uy * drag) * h
+        uz = uz + (ez * pull - uz * drag) * h
+        std.simd.f32x4.store_slice(ux, mut vx, i)
+        std.simd.f32x4.store_slice(uy, mut vy, i)
+        std.simd.f32x4.store_slice(uz, mut vz, i)
+        std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(px, i) + ux * h, mut px, i)
+        std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(py, i) + uy * h, mut py, i)
+        std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(pz, i) + uz * h, mut pz, i)
+        busy = std.simd.f32x4.max(busy, ex * ex + ey * ey + ez * ez + (ux * ux + uy * uy + uz * uz) * step)
+        i += 4
+    }
+    std.simd.f32x4.reduce_max(busy)
+}
+
+/// A shock from (cx, cy, cz): near situations are thrown hardest, and the springs bring them back.
+pub fn blast(px: [f32], py: [f32], pz: [f32], mut vx: [f32], mut vy: [f32], mut vz: [f32], count: u32, cx: f32, cy: f32, cz: f32, power: f32) {
+    let kx = std.simd.f32x4.splat(cx)
+    let ky = std.simd.f32x4.splat(cy)
+    let kz = std.simd.f32x4.splat(cz)
+    let soft = std.simd.f32x4.splat(0.05)
+    let push = std.simd.f32x4.splat(power)
+    let i: u64 = 0
+    while i + 4 <= count.to_u64() {
+        let dx = std.simd.f32x4.load_slice(px, i) - kx
+        let dy = std.simd.f32x4.load_slice(py, i) - ky
+        let dz = std.simd.f32x4.load_slice(pz, i) - kz
+        let r = dx * dx + dy * dy + dz * dz + soft
+        let f = push / (r * std.simd.f32x4.sqrt(r) + soft)
+        std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(vx, i) + dx * f, mut vx, i)
+        std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(vy, i) + dy * f, mut vy, i)
+        std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(vz, i) + dz * f, mut vz, i)
+        i += 4
+    }
+}
+
+/// The situation drawn nearest to screen point (sx, sy), plus one; 0 when none is within `reach`.
+/// `m` is the column-major view-projection matrix; `aspect` is width over height.
+pub fn pick(px: [f32], py: [f32], pz: [f32], count: u32, m: [f32], sx: f32, sy: f32, aspect: f32, reach: f32) -> u32 {
+    let best = reach * reach
+    let found: u32 = 0
+    for i in 0..count.to_u64() {
+        let (x, y, z) = (px[i], py[i], pz[i])
+        let w = m[3] * x + m[7] * y + m[11] * z + m[15]
+        if w > 0.05 {
+            let dx = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w - sx) * aspect
+            let dy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w - sy
+            // Of two dots at the same spot, prefer the one in front.
+            let d = dx * dx + dy * dy + w * 0.00002
+            if d < best { best = d; found = i.to_u32() + 1 }
+        }
+    }
+    found
+}
+
+@export("uni_wheel")
+pub fn x_wheel(mut wheel: [f32]) { build_wheel(mut wheel) }
+
+@export("uni_place")
+pub fn x_place(states: [u64], depth: [u8], wheel: [f32], mut tx: [f32], mut ty: [f32], mut tz: [f32], mut born: [f32], from: u32, to: u32, count: u32, gap: f32, drop: f32) {
+    place(states, depth, wheel, mut tx, mut ty, mut tz, mut born, from, to, count, gap, drop)
+}
+
+@export("uni_launch")
+pub fn x_launch(parent: [u32], tx: [f32], ty: [f32], tz: [f32], mut px: [f32], mut py: [f32], mut pz: [f32], mut vx: [f32], mut vy: [f32], mut vz: [f32], from: u32, to: u32) {
+    scatter(parent, tx, ty, tz, mut px, mut py, mut pz, mut vx, mut vy, mut vz, from, to)
+}
+
+@export("uni_tick")
+pub fn x_tick(tx: [f32], ty: [f32], tz: [f32], mut px: [f32], mut py: [f32], mut pz: [f32], mut vx: [f32], mut vy: [f32], mut vz: [f32], born: [f32], count: u32, now: f32, dt: f32) -> f32 {
+    tick(tx, ty, tz, mut px, mut py, mut pz, mut vx, mut vy, mut vz, born, count, now, dt)
+}
+
+@export("uni_blast")
+pub fn x_blast(px: [f32], py: [f32], pz: [f32], mut vx: [f32], mut vy: [f32], mut vz: [f32], count: u32, cx: f32, cy: f32, cz: f32, power: f32) {
+    blast(px, py, pz, mut vx, mut vy, mut vz, count, cx, cy, cz, power)
+}
+
+@export("uni_pick")
+pub fn x_pick(px: [f32], py: [f32], pz: [f32], count: u32, m: [f32], sx: f32, sy: f32, aspect: f32, reach: f32) -> u32 {
+    pick(px, py, pz, count, m, sx, sy, aspect, reach)
+}

@@ -31,6 +31,7 @@ const context = `# h1sort.com — site knowledge
 - /talking/ — all talks, workshops and panels, with slides
 - /teaching/ — courses, classes, workshops and tools
 - /tokenizer/ — interactive tokenizer playground (o200k_base, in the browser)
+- /break-the-gate/: 3D story about four ways AI agent payments go wrong with every rule followed
 - /cv/ — animated CV slide deck; PDF download at /cv.pdf
 - /writing/ — writing hub (blog + research write-ups; first posts coming soon)
 - /contact/ — all contact channels

@@ -65,6 +65,12 @@ export const tools = [
     desc: 'Type text, UTF-8 bytes or token IDs and watch the other two follow, then step through byte pair encoding merge by merge.',
     href: '/tokenizer/',
   },
+  {
+    meta: 'Interactive story · Sound on',
+    title: 'Break the gate',
+    desc: 'Four nights as the human who approves an AI agent\'s payments. Watch each one go wrong without a broken rule, then fix the gate until every possible night holds.',
+    href: '/break-the-gate/',
+  },
 ];
 
 // Earlier course

@@ -1,0 +1,1 @@
+Package { name: "uni", deps: [Dep { name: "verify" }], ffi: Ffi { symbols: ["uni_*"] } }

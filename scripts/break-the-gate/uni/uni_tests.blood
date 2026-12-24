@@ -1,0 +1,83 @@
+namespace uni
+
+struct Space {
+    h: Vec<u32>, states: Vec<u64>, parent: Vec<u32>, act: Vec<u8>, depth: Vec<u8>, table: Vec<u32>, fate: Vec<u8>,
+}
+
+fn explore(cfg: u32, room: u64) -> Space {
+    let g = Space {
+        h: Vec.filled(16, 0), states: Vec.filled(room, 0), parent: Vec.filled(room, 0), act: Vec.filled(room, 0),
+        depth: Vec.filled(room, 0), table: Vec.filled(room * 2, 0), fate: Vec.filled(room, 0),
+    }
+    walk_begin(mut g.h, mut g.states, mut g.parent, mut g.act, mut g.depth, mut g.table, 0)
+    while walk(mut g.h, mut g.states, mut g.parent, mut g.act, mut g.depth, mut g.table, cfg, 1000, false) == RUNNING {}
+    g
+}
+
+const EVERYTHING: u32 = 256 + 512 + 1024
+const SAFE_RULES: u32 = 1 + 4 + 16 + 32 + 64
+
+/// Walks the readable model beside the packed one. Returns how many moves were compared.
+fn agree(cfg: u32) -> u64 {
+    let c = setup_of(cfg)
+    let g = explore(cfg, 131072)
+    assert g.h[H_AT] == g.h[H_LEN]
+    let seen: Vec<World> = [origin()]
+    let compared: u64 = 0
+    // Both walks try moves in the same order, so situation `i` is the same one in each.
+    for i in 0..g.h[H_LEN].to_u64() {
+        let s = g.states[i]
+        let w = if i == 0 { origin() } else {
+            let a = g.act[i]
+            let m = Move { kind: KINDS[(a & 15).to_u64()], pay: a >> 4 }
+            let .Some(n) = next(c, seen[g.parent[i].to_u64()], m) else { assert false; return 0 }
+            n
+        }
+        if i > 0 { seen.push(w) }
+        assert pack(w) == s
+        for p in 0..2 {
+            for k in KINDS {
+                let slow = if next(c, w, Move { kind: k, pay: p.to_u8() }) is .Some(n) { pack(n) } else { NOTHING }
+                let fast = if s >> HARM_AT != 0 || p >= c.count.to_u64() { NOTHING } else { fast_step(cfg, s, kind_code(k), WIDE * p) }
+                assert slow == fast
+                compared += 1
+            }
+        }
+    }
+    compared
+}
+
+test "packed and readable machines agree on every move, for all 128 rule sets" {
+    let total: u64 = 0
+    for rules in 0..128 { total += agree(rules.to_u32() + EVERYTHING + 4096) }
+    assert total > 100000
+}
+
+test "they agree with two payments at once" {
+    for rules in [0u32, 1, 5, 7, 21, 53, 119, SAFE_RULES] { assert agree(rules + EVERYTHING + 8192) > 5000 }
+}
+
+test "the verify library proves the same gate with the same count" {
+    for cfg in [SAFE_RULES + EVERYTHING + 4096, SAFE_RULES + 256 + 8192] {
+        let report = verify.spec<Setup, World, Move>(setup_of(cfg)).try_explore(.{ name: "gate" })
+        let g = explore(cfg, 131072)
+        assert g.h[H_HARM] == 0
+        if report.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, .. } } {
+            assert states == g.h[H_LEN].to_u64()
+        } else { assert false }
+    }
+}
+
+@budget(max_heap_allocs: 0)
+fn walk_without_heap(mut g: Space, cfg: u32) {
+    walk_begin(mut g.h, mut g.states, mut g.parent, mut g.act, mut g.depth, mut g.table, 0)
+    while walk(mut g.h, mut g.states, mut g.parent, mut g.act, mut g.depth, mut g.table, cfg, 1000, false) == RUNNING {}
+    while sweep(mut g.h, g.states, g.table, mut g.fate, cfg, 1000) == RUNNING {}
+}
+
+test "walking and sweeping never touch the heap" {
+    let cfg = SAFE_RULES + EVERYTHING + 8192
+    let g = explore(cfg, 131072)
+    walk_without_heap(mut g, cfg)
+    assert g.h[H_STRANDED] == 0
+}
