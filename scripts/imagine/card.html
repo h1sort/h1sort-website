@@ -1,0 +1,16 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Share image, 1200 x 630</title>
+<style>@font-face{font-family:Jost;src:url(../../public/imagine/fonts/jost-latin-wght-normal.woff2);font-weight:100 900}body{margin:0}canvas{display:block}</style><canvas width="1200" height="630"></canvas>
+<script>
+// Rendered to public/imagine/card.jpg. X covers the bottom left corner with the title, so that corner stays empty.
+document.fonts.load('700 90px Jost').then(()=>{
+let s=7;const R=()=>(s=(s*16807)%2147483647)/2147483647,g=document.querySelector('canvas').getContext('2d'),X=600,HZ=318,B=338,cw=58,ch=132;
+let G=g.createLinearGradient(0,0,0,HZ);G.addColorStop(0,'#f6f5f1');G.addColorStop(1,'#e9e8e2');g.fillStyle=G;g.fillRect(0,0,1200,HZ);
+G=g.createLinearGradient(0,HZ,0,630);G.addColorStop(0,'#dedcd5');G.addColorStop(1,'#c9c8c1');g.fillStyle=G;g.fillRect(0,HZ,1200,312);
+const half=y=>cw/2+(y-B)*.62;
+for(let z=1;z<26;z+=.34){const y=HZ+312/z;if(y>640)continue;const st=130/z,fd=Math.max(0,1-z/11);if(!fd)break;for(let k=-90;k<90;k++){const x=X+(k+.5)*st;if(x<-5||x>1205)continue;g.fillStyle='#161616';g.globalAlpha=Math.min(.85,.25+1.6/z)*fd;g.beginPath();g.arc(x,y,Math.max(.8,5.2/z),0,7);g.fill()}}
+g.globalAlpha=1;g.fillStyle='#070707';
+for(let y=B;y<630;y++){const h=half(y);g.fillRect(X-h,y,h*2,1)}
+for(let i=0;i<9000;i++){const y=B+(292)*Math.sqrt(R()),h=half(y),q=1+(R()**3)*.16,d=R()<.5?-1:1;g.beginPath();g.arc(X+d*h*q,y,.6+1.7*(y-B)/292,0,7);g.fill()}
+g.fillStyle='#c30d08';g.fillRect(X-cw/2,B-ch,cw,ch);for(let i=0;i<5200;i++){g.fillStyle=R()<.5?'#f2261b':'#8a0503';const x=X+(R()-.5)*(cw+3),y=B-ch*R();g.beginPath();g.arc(x,y,1.3,0,7);g.fill()}
+g.fillStyle='#131313';g.font='700 88px Jost';g.textAlign='center';g.textBaseline='alphabetic';g.fillText('How can I help you today?',X,148);document.title='ready'})
+</script>

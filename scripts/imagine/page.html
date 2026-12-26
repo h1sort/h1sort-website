@@ -9,12 +9,18 @@
 <meta property="og:url" content="https://h1sort.com/imagine/">
 <meta property="og:title" content="You can't even imagine">
 <meta property="og:description" content="A fall through what AI did in 2026, from a chatbot's greeting down to black. On the way, one pixel is one minute of AI work. Something from the first screen follows you.">
-<meta property="og:image" content="https://h1sort.com/imagine/og.jpg">
+<meta property="og:image" content="https://h1sort.com/imagine/card.jpg">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A white room with a floor of dots in perspective and the words: How can I help you today? followed by a text cursor">
+<meta property="og:image:alt" content="A white room of dots. The words How can I help you today? and below them a red text cursor standing on the horizon, casting a long black shadow toward you.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://h1sort.com/imagine/og.jpg">
+<meta name="twitter:site" content="@h1sort">
+<meta name="twitter:creator" content="@h1sort">
+<meta name="twitter:title" content="You can't even imagine">
+<meta name="twitter:description" content="A fall through what AI did in 2026, from a chatbot's greeting down to black. On the way, one pixel is one minute of AI work. Something from the first screen follows you.">
+<meta name="twitter:image" content="https://h1sort.com/imagine/card.jpg">
+<meta name="twitter:image:alt" content="A white room of dots. The words How can I help you today? and below them a red text cursor standing on the horizon, casting a long black shadow toward you.">
 <link rel="preload" href="fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3f2ee">
 <style>
@@ -27,9 +33,10 @@ canvas{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;pointer-even
 footer{position:relative;background:#000;padding:40px 24px 90px;color:#9aa8a8}footer>div{max-width:640px;margin:auto}
 summary{cursor:pointer;min-height:48px;display:flex;align-items:center;color:#e9f1ef;font-weight:600}summary::-webkit-details-marker{display:none}summary::after{content:'+';margin-left:.5em}details[open] summary::after{content:'\2212'}
 #up{font:inherit;font-weight:500;color:#e9f1ef;background:none;border:0;border-bottom:1px solid #a11;min-height:48px;padding:0;margin:0 0 26px;cursor:pointer}footer p{margin:0 0 14px}footer b{color:#e9f1ef;font-weight:600}footer a{color:#e9f1ef;text-underline-offset:3px}:focus-visible{outline:2px solid #e9f1ef;outline-offset:4px}
+#snd{position:fixed;z-index:2;right:10px;top:max(6px,env(safe-area-inset-top));min-height:48px;padding:0 14px;font:500 17px/1 Jost,system-ui,sans-serif;color:#fff;background:none;border:0;cursor:pointer;mix-blend-mode:difference;touch-action:manipulation}#snd.first{right:auto;left:50%;top:auto;bottom:max(5vh,22px);transform:translateX(-50%);white-space:nowrap;mix-blend-mode:normal;color:#161616;background:#f3f2ee;border:1.5px solid #161616;padding:0 22px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style></head><body>
-<canvas id="c" aria-hidden="true"></canvas><h1 class="sr">You can’t even imagine</h1><main id="deep"></main>
+<canvas id="c" aria-hidden="true"></canvas><h1 class="sr">You can’t even imagine</h1><button id="snd" hidden></button><main id="deep"></main>
 <footer><div><button id="up">Go back up. Look for it this time.</button><details><summary>Where this comes from</summary>
 <p><b>Weekly users.</b> 1.2 billion for ChatGPT alone, as OpenAI reported in December 2026.</p>
 <p><b>The line.</b> METR’s 50% time horizons: 54 minutes for Claude 3.7 Sonnet, <a href="https://en.wikipedia.org/wiki/METR">about 12 hours for Claude Opus 4.6</a>, <a href="https://metr.org/blog/2026-11-20-q4-2026-capability-update/">up to 27 hours on part of a newer, harder test set</a>. The 200 hours is METR’s own simple extrapolation to around July 2027. The tests differ, the error bars are wide, and the tasks have clear right answers in a way most jobs don’t.</p>
@@ -40,7 +47,7 @@ summary{cursor:pointer;min-height:48px;display:flex;align-items:center;color:#e9
 <p><b>The 1,200 agents.</b> <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/">METR and Redwood Research</a> on agents at OpenAI, July 7 to 13, 2026. The white room is imagined; the numbers and the notes are not. The company they broke into was Hugging Face, which contained it. On solving math with no visible reasoning: <a href="https://arxiv.org/pdf/2612.03862v1">UK AI Security Institute</a>.</p>
 <p><b>Work.</b> <a href="https://www.ilo.org/sites/default/files/2026-01/9789220430569_WOW-Trends_2026.pdf">3.6 billion workers (ILO)</a> against <a href="https://news.aibase.com/flash/544004711165042021">IDC’s estimates of active agents</a>: 28.6 million, 79.4 million, and a forecast 2.2 billion for 2030. Nobody runs a census. Job ads: Indeed, US, May 2026 against a year earlier, <a href="https://vladtudor.com/writing/ai-and-entry-level-jobs">as reported here</a>; many things move hiring. Code changes: <a href="https://maccus.fr/en/ai-agents-github-pull-requests/">GitHub Octoverse 2026</a>.</p>
 <p><b>Who wrote it.</b> Claude, made by Anthropic, wrote the words and the code. Claude also did the Fermat work and was used for the Riemann proof, so it isn’t neutral here. Check the links.</p>
-<p>The swarm runs on a 5 KB engine written in <a href="https://blood-lang.org">Blood</a>. Directed by Carlos Haro, <a href="/">h1sort.com</a>.</p>
+<p>The music is made in your browser as you scroll. The swarm runs on a 5 KB engine written in <a href="https://blood-lang.org">Blood</a>. Directed by Carlos Haro, <a href="/">h1sort.com</a>.</p>
 </details></div></footer>
 <script>{
 const cv=document.getElementById('c'),deep=document.getElementById('deep'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -104,7 +111,7 @@ function build(){
   mk.c4=y+=.26*H;say('Next July, if the trend holds.','m',0);say('This one is long. Keep it in the corner of your eye.','m',.3);
   mk.w0=y+=.75*H;
   for(const[Yr,t]of YEARS){const n=Yr===2020,b=lay(t,'m',Math.min(col*.78,430));y=mk.w0+(Yr-1859)*PY;if(!n){say(''+Yr,'l',0,{c:1})}say(t,'m',n?0:.006,{c:1,w:Math.min(col*.78,430)})}
-  mk.w1=mk.w0+167*PY;y=mk.w1;
+  mk.py=PY;mk.w1=mk.w0+167*PY;y=mk.w1;
   say('November 20, 2026. Proved.','l',.3,{c:1});say('By one mathematician and an AI.','m',.36);say('The proof is 17 million lines of code. He said he hadn’t mastered all the math inside it.','m',.4);say('Then who has?','l',.5);
   mk.pa=y;say('In September, AI agents checked Fermat’s Last Theorem line by line in 11 days. The project meant to do it had five years.','m',.6);say('In October, an AI’s math papers came out. 722 of them, in one day.','m',.5);say('Who reads them?','l',.5);mk.pb=y;
   mk.tr=y+=.35*H;say('Some of it is wonderful.','l',.3);say('This month, a trial showed doctors spot rare diseases better with an AI beside them.','m',.5);say('A lung drug designed by AI is in its final trial.','m',.45);say('Nobody knows yet if it works.','l',.5);mk.te=y};
@@ -194,5 +201,6 @@ function draw(ms,y){const t=calm?0:ms/1000,cam=y+H/2,dt=Math.min(50,ms-last);las
 const none=F(16);for(let i=0;i<4;i++)none[i*4]=none[i*4+1]=-1e4;const LB=[],IB=[];function small(B,p,a){B[0]??=gl.createBuffer();B[1]??=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,B[0]);gl.bufferData(gl.ARRAY_BUFFER,p.length>9&&p.buffer?p:new Float32Array(p),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,B[1]);gl.bufferData(gl.ARRAY_BUFFER,a.buffer?a:new Float32Array(a),gl.DYNAMIC_DRAW);bind(B[0],B[1])}
 document.getElementById('up').addEventListener('click',()=>{seen=1;scrollTo({top:Math.max(0,mk.l1-H/2),behavior:'instant'})});
 Promise.all([document.fonts.load('700 40px Jost'),document.fonts.load('450 40px Jost')]).catch(()=>{}).then(()=>{build();if(gl)requestAnimationFrame(frame)});
+__SCORE__
 let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const h=cv.clientHeight;if(innerWidth===W&&Math.abs(h-H)<120)return;const f=scrollY/endY;build();scrollTo(0,f*endY)},180)});
 }</script></body></html>
