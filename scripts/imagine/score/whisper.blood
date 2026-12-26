@@ -1,0 +1,123 @@
+namespace score
+
+// A mouth. No voice, only breath: noise pushed through three moving resonances, the way lips and
+// tongue shape a whisper, plus a hiss for the consonants.
+
+/// How can I help you today. Seconds, three resonances, breath, hiss pitch, hiss.
+const PHONES: [[f32; 7]; 25] = [
+    [0.070, 760.0, 1250.0, 2600.0, 0.42, 1500.0, 0.05],
+    [0.110, 790.0, 1280.0, 2600.0, 1.00, 1500.0, 0.0],
+    [0.080, 480.0, 900.0, 2450.0, 0.62, 1500.0, 0.0],
+    [0.050, 420.0, 1500.0, 2400.0, 0.0, 1900.0, 0.0],
+    [0.035, 600.0, 1800.0, 2500.0, 0.20, 1900.0, 0.95],
+    [0.110, 720.0, 1750.0, 2600.0, 1.00, 1900.0, 0.0],
+    [0.070, 330.0, 1650.0, 2600.0, 0.16, 1900.0, 0.0],
+    [0.120, 800.0, 1250.0, 2650.0, 1.00, 1900.0, 0.0],
+    [0.080, 420.0, 2150.0, 2850.0, 0.60, 1900.0, 0.0],
+    [0.065, 560.0, 1850.0, 2600.0, 0.40, 2100.0, 0.08],
+    [0.110, 610.0, 1850.0, 2650.0, 1.00, 2100.0, 0.0],
+    [0.070, 430.0, 1000.0, 2750.0, 0.42, 2100.0, 0.0],
+    [0.050, 380.0, 900.0, 2400.0, 0.0, 900.0, 0.0],
+    [0.025, 400.0, 1000.0, 2400.0, 0.10, 1000.0, 0.65],
+    [0.060, 310.0, 2350.0, 3050.0, 0.50, 3200.0, 0.10],
+    [0.110, 370.0, 1100.0, 2400.0, 0.66, 3200.0, 0.0],
+    [0.055, 380.0, 1700.0, 2600.0, 0.0, 4600.0, 0.0],
+    [0.050, 450.0, 1700.0, 2600.0, 0.16, 4600.0, 1.10],
+    [0.055, 560.0, 1300.0, 2500.0, 0.50, 4600.0, 0.0],
+    [0.040, 380.0, 1700.0, 2600.0, 0.04, 3900.0, 0.0],
+    [0.020, 420.0, 1800.0, 2600.0, 0.10, 3900.0, 0.70],
+    [0.150, 530.0, 1950.0, 2700.0, 1.00, 3900.0, 0.0],
+    [0.170, 370.0, 2350.0, 2950.0, 0.62, 3900.0, 0.0],
+    [0.140, 360.0, 2300.0, 2900.0, 0.0, 3900.0, 0.0],
+    [0.100, 360.0, 2300.0, 2900.0, 0.0, 3900.0, 0.0],
+]
+/// Where each syllable begins: how, can, I, help, you, to, day.
+pub const SYLLABLES: [u32; 8] = [0, 3, 7, 9, 14, 16, 19, 25]
+
+@repr(C) @derive(Copy)
+pub struct Pole { z1: f32 = 0.0, z2: f32 = 0.0 }
+
+@repr(C) @derive(Copy)
+pub struct Mouth {
+    live: u32 = 0
+    bus: u32 = 0
+    phone: u32 = 0
+    last: u32 = 0
+    wait: f32 = 0.0
+    left: f32 = 0.0
+    slow: f32 = 1.0
+    amp: f32 = 0.0
+    /// how large the head is: under 1 is larger
+    size: f32 = 1.0
+    l: f32 = 1.0
+    r: f32 = 1.0
+    f1: f32 = 500.0
+    f2: f32 = 1500.0
+    f3: f32 = 2500.0
+    air: f32 = 0.0
+    hiss: f32 = 0.0
+    a: Pole = Pole {}
+    b: Pole = Pole {}
+    c: Pole = Pole {}
+    h: Pole = Pole {}
+    a2: Pole = Pole {}
+    b2: Pole = Pole {}
+    c2: Pole = Pole {}
+}
+
+@inline priv fn ring(x: f32, f: f32, width: f32, mut p: Pole, sr: f32) -> f32 {
+    let g = 3.14159265 * f / sr
+    let k = width / f
+    let b = (p.z1 + g * (x - p.z2)) / (1.0 + g * (g + k))
+    let c = p.z2 + g * b
+    p.z1 = 2.0 * b - p.z1
+    p.z2 = 2.0 * c - p.z2
+    b * k
+}
+
+/// Says syllables `a` up to `b`.
+pub fn speak(mut ms: [Mouth], bus: u32, a: u32, b: u32, wait: f32, amp: f32, slow: f32, size: f32, l: f32, r: f32, sr: f32) {
+    for i in 0..ms.len() {
+        if ms[i].live != 0 { continue }
+        let p = SYLLABLES[a.to_u64()]
+        let q = PHONES[p.to_u64()]
+        ms[i] = Mouth { live: 1, bus, phone: p, last: SYLLABLES[b.to_u64()], wait, left: q[0] * slow * sr, slow, amp, size, l, r, f1: q[1], f2: q[2], f3: q[3] }
+        return
+    }
+}
+
+pub fn breathe(mut m: Mouth, mut mix: [f32], mut seed: u32, sr: f32) {
+    if m.wait >= 128.0 { m.wait -= 128.0; return }
+    m.wait = 0.0
+    let at = m.bus.to_u64() * BLOCK * 2
+    if at + BLOCK * 2 > mix.len() { return }
+    let glide = 1.0 - std.f32.exp2(-1.0 / (0.012 * sr))
+    let quick = 1.0 - std.f32.exp2(-1.0 / (0.0035 * sr))
+    for i in 0..BLOCK {
+        if m.left <= 0.0 {
+            m.phone += 1
+            if m.phone >= 25 || m.phone >= m.last + 1 { m.live = 0; return }
+            m.left = if m.phone >= m.last { 0.12 * sr } else { PHONES[m.phone.to_u64()][0] * m.slow * sr }
+        }
+        let done = m.phone >= m.last || m.phone >= 25
+        let q = PHONES[if m.phone < 24 { m.phone.to_u64() } else { 24 }]
+        m.left -= 1.0
+        m.f1 += (q[1] * m.size - m.f1) * glide
+        m.f2 += (q[2] * m.size - m.f2) * glide
+        m.f3 += (q[3] * m.size - m.f3) * glide
+        m.air += ((if done { 0.0 } else { q[4] }) - m.air) * quick
+        m.hiss += ((if done { 0.0 } else { q[6] }) - m.hiss) * quick
+        let n = chance(mut seed) * 2.0 - 1.0
+        let f0 = m.f1
+        let f1 = m.f2
+        let f2 = m.f3
+        let f3 = q[5]
+        let a = ring(ring(n, f0, 130.0 * 1.5, mut m.a, sr), f0, 130.0 * 1.5, mut m.a2, sr)
+        let b = ring(ring(n, f1, 170.0 * 1.5, mut m.b, sr), f1, 170.0 * 1.5, mut m.b2, sr)
+        let c = ring(ring(n, f2, 260.0 * 1.5, mut m.c, sr), f2, 260.0 * 1.5, mut m.c2, sr)
+        let h = ring(n, f3, q[5] * 0.55, mut m.h, sr)
+        let s = ((a * 1.5 + b * 2.0 + c * 1.1 + n * 0.012) * m.air + h * 0.55 * m.hiss) * m.amp
+        mix[at + i] += s * m.l
+        mix[at + BLOCK + i] += s * m.r
+    }
+}

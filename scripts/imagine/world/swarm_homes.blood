@@ -1,0 +1,118 @@
+namespace world
+
+// Where each of the 24,000 is trying to go. The physics that takes them there is the other engine.
+
+/// Two rooms: a note leaves one for the other. 1,200 stands for the company they broke into.
+@repr(C) @derive(Copy)
+pub struct Errand { from: u32, to: u32, was: f32 }
+
+/// Writes every dot's goal. `fresh` receives the ones that start over this frame; the answer is how many, or
+/// `SWARM` + 1 when the whole swarm has just arrived and `hx`, `hy` are where it comes from.
+@export("world_homes")
+pub fn homes(mut world: [World], map: [Map], cells: [Cell], seeds: [f32], mut errands: [Errand], mut hx: [f32], mut hy: [f32], mut hz: [f32], mut z: [f32], mut fresh: [u32], swarm: u32, cam: f32, t: f32) -> u32 {
+    if world.len() < 1 || map.len() < 1 || cells.len() < CELL_COUNT || errands.len() < SWARM || seeds.len() < SWARM * 3 { return 0 }
+    if hx.len() < SWARM || hy.len() < SWARM || hz.len() < SWARM || z.len() < SWARM || fresh.len() < SWARM { return 0 }
+    let w = world[0]
+    let p = map[0]
+    let n: u32 = 0
+    let arrive = w.mode != swarm
+    w.mode = swarm
+    if swarm == 1 {
+        if arrive { send(mut w, p, cells, seeds, mut errands) }
+        for i in 0..SWARM {
+            let s1 = seeds[i]
+            let s2 = seeds[SWARM + i]
+            let s3 = seeds[SWARM * 2 + i]
+            let r = errands[i]
+            let loose = s2 < 0.42
+            let a = cells[r.from.to_u64()]
+            let b = if r.to >= 1200 { w.target } else { cells[r.to.to_u64()] }
+            let u = std.f32.fract(s3 + t * (if loose { 0.055 } else { 0.09 }) * (0.7 + s1 * 0.6))
+            let e = if loose { u * u } else { ease(0.0, 1.0, u) }
+            let o = std.f32.sin(u * 3.1415927) * (if loose { 16.0 } else { 10.0 }) * (s1 * 2.0 - 1.0)
+            let spread = if loose { 26.0 * (1.0 - u) + 4.0 } else { 3.0 }
+            hx[i] = blend(a.x, b.x, if loose { u * 0.35 + e * 0.65 } else { e }) + o + (std.f32.fract(s2 * 40.0) - 0.5) * spread
+            hy[i] = blend(a.y, b.y, e) - w.base + o * 0.4
+            hz[i] = blend(a.z, b.z, e)
+            if u < r.was || r.was > 1.0 { fresh[n.to_u64()] = i.to_u32(); n += 1; z[i] = hz[i] }
+            errands[i].was = u
+        }
+    } else if arrive {
+        // they come in from far outside the screen
+        let far = std.f32.max(p.w, p.h)
+        for i in 0..SWARM {
+            let (s, c) = std.f32.sin_cos(seeds[i] * TURN)
+            let r = (1.1 + seeds[SWARM + i]) * far
+            hx[i] = c * r
+            hy[i] = s * r
+            z[i] = seeds[SWARM * 2 + i] * p.d
+        }
+        n = 24001
+    } else {
+        let c = cursor_at(w, cam)
+        let g = ease(p.e0 + 0.3 * p.h, p.fin - 0.45 * p.h, cam) * 1.02
+        let wb = 3.0 * std.f32.min(1.0, c[2] / 140.0)
+        let br = if c[2] < 60.0 { 1.0 } else { 1.0 + std.f32.sin(t * 0.55) * 0.012 }
+        let ro = std.f32.sqrt(p.w * p.w + p.h * p.h) * 0.6
+        for i in 0..SWARM {
+            let s1 = seeds[i]
+            let s2 = seeds[SWARM + i]
+            let s3 = seeds[SWARM * 2 + i]
+            if s3 < g {
+                hx[i] = c[0] + ((s1 - 0.5) * c[2] + std.f32.sin(t * 0.3 + s2 * 50.0) * wb) * br
+                hy[i] = c[1] + ((s2 - 0.5) * c[3] + std.f32.cos(t * 0.26 + s1 * 50.0) * wb) * br
+                hz[i] = 0.0
+            } else {
+                let (s, k) = std.f32.sin_cos(s1 * TURN + t * (0.04 + 0.07 * s2))
+                let r = ro * (1.0 + s2 * 0.5)
+                hx[i] = k * r * 0.75
+                hy[i] = s * r
+                hz[i] = (s3 - 0.1) * p.d * 0.8
+            }
+        }
+    }
+    world[0] = w
+    n
+}
+
+/// Gives every note a room to leave and a room to reach. After the way out is found, 42 in 100 run for the company.
+priv fn send(mut w: World, p: Map, cells: [Cell], seeds: [f32], mut errands: [Errand]) {
+    let open: [u32; 1200] = [0; 1200]
+    let loose: [u32; 1200] = [0; 1200]
+    let a: u64 = 0
+    let b: u64 = 0
+    let hh = p.h1 - p.hs
+    for i in 0..CELL_COUNT {
+        let y = cells[i].y
+        if (y - p.nt) / hh > -0.02 { open[a] = i.to_u32(); a += 1 }
+        if y > p.br { loose[b] = i.to_u32(); b += 1 }
+    }
+    if a == 0 || b == 0 || cells.len() < CELL_COUNT || errands.len() < SWARM { return }
+    for i in 0..SWARM {
+        let run = seeds[SWARM + i] < 0.42
+        let u = seeds[i] * 0.99999
+        let from = if run { loose[(u * b.to_f32()).to_u64()] } else { open[(u * a.to_f32()).to_u64()] }
+        let to: u32 = 1200
+        if !run {
+            for _ in 0..9 {
+                to = open[(luck(mut w) * 0.99999 * a.to_f32()).to_u64()]
+                if to != from && std.f32.abs(cells[to.to_u64()].y - cells[from.to_u64()].y) < p.h * 0.32 { break }
+            }
+        }
+        errands[i] = Errand { from, to, was: 2.0 }
+    }
+}
+
+/// Lets depth catch up and lays the swarm out for the graphics chip: x, y, z, one dot after another.
+@export("world_weave")
+pub fn weave(x: [f32], y: [f32], mut z: [f32], hz: [f32], mut out: [f32], steps: u32, calm: u32) {
+    let n = x.len()
+    if y.len() != n || z.len() != n || hz.len() != n || out.len() < n * 3 { return }
+    let k = if calm != 0 { 1.0 } else { 1.0 - std.f32.pow(0.94, steps.to_f32()) }
+    for i in 0..n {
+        z[i] += (hz[i] - z[i]) * k
+        out[i * 3] = x[i]
+        out[i * 3 + 1] = y[i]
+        out[i * 3 + 2] = z[i]
+    }
+}

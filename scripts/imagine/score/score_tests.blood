@@ -1,0 +1,40 @@
+namespace score
+
+priv fn loudest(xs: [f32]) -> f32 { let m: f32 = 0.0; for x in xs { m = std.f32.max(m, std.f32.abs(x)) }; m }
+
+test "the echo dies away instead of building up" {
+    let mem: Vec<f32> = Vec.filled(ROOM, 0.0)
+    let e = Echo { damp: [0.0; 8] }
+    let early: f32 = 0.0
+    let late: f32 = 0.0
+    for b in 0..2300 {
+        let wet: Vec<f32> = Vec.filled(BLOCK * 2, 0.0)
+        if b == 0 { wet[0] = 1.0 }
+        echo(mut e, mut mem, mut wet, 48000.0)
+        if b > 20 && b < 200 { early = std.f32.max(early, loudest(wet)) }
+        if b > 2100 { late = std.f32.max(late, loudest(wet)) }
+    }
+    assert early > 0.001
+    assert late < early * 0.01
+}
+
+test "a whisper ends, and frees its mouth" {
+    let ms: Vec<Mouth> = Vec.filled(1, Mouth {})
+    let mix: Vec<f32> = Vec.filled(BUSES * BLOCK * 2, 0.0)
+    let seed: u32 = 7
+    speak(mut ms, CLOSE, 0, 7, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0, 48000.0)
+    assert ms[0].live == 1
+    let blocks: u64 = 0
+    while ms[0].live == 1 && blocks < 2000 { breathe(mut ms[0], mut mix, mut seed, 48000.0); blocks += 1 }
+    assert blocks > 300
+    assert blocks < 1200
+    assert loudest(mix) > 0.01
+}
+
+test "a full house takes the voice closest to its end" {
+    let vs: Vec<Voice> = Vec.filled(3, Voice { live: 1, len: 1000.0 })
+    vs[1].age = 900.0
+    start(mut vs, Voice { len: 5000.0 })
+    assert vs[1].len == 5000.0
+    assert vs[0].len == 1000.0
+}

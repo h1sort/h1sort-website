@@ -1,0 +1,28 @@
+namespace world
+
+test "a scene is drawn from far to near, and the glass splits it" {
+    let w = World { seed: 5, dots: 0, mode: 0, seen: 0, base: 0.0, sway: 0.0, acc: 0.0, last: 0.0, layers: [Layer {}; 12], stretch: [Stretch { from: 0.0, to: 0.0, minutes: 0.0, at: 0, len: 0 }; 4], keys: [[0.0; 6]; 17], target: Cell { x: 0.0, y: 0.0, z: 0.0, luck: 0.0 } }
+    let dots: Vec<Dot> = Vec.filled(4000, Dot {})
+    let spare: Vec<Dot> = Vec.filled(4000, Dot {})
+    for i in 0..3000 { put(mut w, mut dots, i.to_f32(), i.to_f32(), luck(mut w) * 2000.0 - 500.0, 0.0, 1.0, 1.0) }
+    close(mut w, mut dots, mut spare, DUST, 0, 1.0, 1.0, 1.0)
+    let g = w.layers[DUST]
+    assert g.count == 3000
+    let sum: f32 = 0.0
+    for i in 0..3000 {
+        sum += dots[i].x
+        assert (dots[i].z >= 0.0) == (i < g.back.to_u64())
+        if i > 0 { assert dots[i].z <= dots[i - 1].z + 2.0 }
+    }
+    // nobody was lost or counted twice
+    assert std.f32.abs(sum - 4498500.0) < 200.0
+    assert g.lo == 0.0
+    assert g.hi == 2999.0
+}
+
+test "a dot that does not fit is left out, not written elsewhere" {
+    let w = World { seed: 5, dots: 0, mode: 0, seen: 0, base: 0.0, sway: 0.0, acc: 0.0, last: 0.0, layers: [Layer {}; 12], stretch: [Stretch { from: 0.0, to: 0.0, minutes: 0.0, at: 0, len: 0 }; 4], keys: [[0.0; 6]; 17], target: Cell { x: 0.0, y: 0.0, z: 0.0, luck: 0.0 } }
+    let dots: Vec<Dot> = Vec.filled(3, Dot {})
+    for _ in 0..9 { put(mut w, mut dots, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0) }
+    assert w.dots == 3
+}

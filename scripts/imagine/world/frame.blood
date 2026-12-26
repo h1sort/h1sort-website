@@ -1,0 +1,205 @@
+namespace world
+
+// Each frame. The page says how far down you are and what time it is; this answers with everything
+// to draw. Nothing is animated along a timeline: scroll back up and it all runs backwards.
+
+/// One order for the graphics chip: draw this run of dots, this way.
+@repr(C) @derive(Copy)
+pub struct Order {
+    from: u32, count: u32
+    /// 0 behind the words, 1 in front of them, 2 the line's light, 3 the cursor
+    place: u32
+    /// 1 when the words must not dim it
+    bare: u32
+    cam: f32, wob: f32, light: f32, fog: f32, tip: f32
+}
+
+/// What holds for the whole frame.
+@repr(C) @derive(Copy)
+pub struct Look {
+    orders: u32
+    /// 0 no swarm, 1 the notes in the white room, 2 company in the dark
+    swarm: u32
+    /// how many steps the swarm takes this frame, and where the thumb is
+    steps: u32
+    /// which stretch of the line is running, 0 when none
+    stretch: u32
+    sway: f32, floor: f32, feather: f32
+    red: f32, green: f32, blue: f32
+    lit0: f32, lit1: f32
+    spring: f32, drag: f32, swirl: f32, px: f32, py: f32, pull: f32
+    s_cam: f32, s_wob: f32, s_light: f32, s_size: f32
+    minutes: f32, tag_x: f32, tag_y: f32, tag_side: f32, tag_light: f32
+}
+
+priv fn hue(c: u32) -> [f32; 3] { [((c >> 16) & 255).to_f32(), ((c >> 8) & 255).to_f32(), (c & 255).to_f32()] }
+
+/// The colour of the air at every depth: 256 steps down the screen.
+priv fn paint_sky(mut sky: [u8], p: Map, y: f32) {
+    let h = p.h
+    let at: [f32; 20] = [0.0, p.sea - 0.6 * h, p.sea, p.sea + 0.4 * h, p.c2, p.w0, p.w1 - 0.3 * h, p.w1, p.w1 + 0.5 * h, p.tr, p.te - h, p.h0 - 1.0, p.h0, p.hx - 0.5 * h, p.hx - 1.0, p.hx, p.l0, p.l1, p.e1, 1.0e6]
+    let ink: [u32; 20] = [0xf4f3ef, 0xe2e1db, 0xa3a5a2, 0x3a4041, 0x22272a, 0x14181b, 0x0e1113, 0x1c2224, 0x0b0e10, 0x0b0b0c, 0x0f0b08, 0x060607, 0xf7f7f5, 0xf2f1ee, 0xfbfbfa, 0x020202, 0x030303, 0x010101, 0x000000, 0x000000]
+    if sky.len() < 1024 { return }
+    let i: u64 = 1
+    for k in 0..256 {
+        let c = y + k.to_f32() / 255.0 * h
+        while i < 19 && at[i] < c { i += 1 }
+        let u = std.f32.clamp((c - at[i - 1]) / (at[i] - at[i - 1]), 0.0, 1.0)
+        let a = hue(ink[i - 1])
+        let b = hue(ink[i])
+        for j in 0..3 { sky[k * 4 + j] = blend(a[j], b[j], u).to_u8() }
+        sky[k * 4 + 3] = 255
+    }
+}
+
+/// The cursor at a depth: x, y, width, height, strength.
+pub fn cursor_at(w: World, c: f32) -> [f32; 5] {
+    let i: u64 = 1
+    while i < 16 && w.keys[i][0] < c { i += 1 }
+    let a = w.keys[i - 1]
+    let b = w.keys[i]
+    let u = ease(a[0], b[0], c)
+    [blend(a[1], b[1], u), blend(a[2], b[2], u), blend(a[3], b[3], u), blend(a[4], b[4], u), blend(a[5], b[5], u)]
+}
+
+/// How long the AI has been working at this point of the line, in minutes.
+priv fn minutes_at(s: Stretch, table: [f32], y: f32) -> f32 {
+    if y >= s.to { return s.minutes }
+    let a: u64 = 0
+    let b = s.len.to_u64() - 1
+    let o = s.at.to_u64()
+    if o + b >= table.len() { return 0.0 }
+    while b - a > 1 {
+        let m = (a + b) / 2
+        if table[o + m] <= y { a = m } else { b = m }
+    }
+    std.f32.min(s.minutes, a.to_f32() * 6.0 + (y - table[o + a]) / std.f32.max(0.01, table[o + b] - table[o + a]) * 6.0)
+}
+
+/// Decides everything for one frame. `extra` receives the line's light and the cursor, which are drawn new each time.
+@export("world_frame")
+pub fn frame(mut world: [World], map: [Map], table: [f32], seeds: [f32], mut look: [Look], mut orders: [Order], mut extra: [Dot], mut sky: [u8],
+    y: f32, ms: f64, view: f32, tx: f32, ty: f32, thumb: u32, calm: u32) -> u32 {
+    if world.len() < 1 || map.len() < 1 || look.len() < 1 || orders.len() < 32 || extra.len() < CURSOR + 8 || seeds.len() < SWARM * 3 + CURSOR * 2 { return 0 }
+    let w = world[0]
+    let p = map[0]
+    let still_air = calm != 0
+    let t: f32 = if still_air { 0.0 } else { (ms / 1000.0).to_f32() }
+    let h = p.h
+    let cam = y + h / 2.0
+    let dt = std.f64.clamp(ms - w.last, 0.0, 50.0).to_f32()
+    w.last = ms
+    let blink = still_air || (ms % 1100.0) < 680.0
+    let end = cam > p.fin - 0.5 * h
+    paint_sky(mut sky, p, y)
+
+    let lean: f32 = if thumb != 0 && tx < 10000.0 { (p.w / 2.0 - tx) * 0.1 } else { 0.0 }
+    w.sway += ((if still_air { 0.0 } else { std.f32.sin(t * 0.13) * 26.0 }) + lean - w.sway) * 0.04
+    let deep = ease(p.sea, p.w1, cam)
+    let last = cam > p.fin - 0.9 * h
+    let k = Look {
+        orders: 0, swarm: 0, steps: 0, stretch: 0, sway: w.sway, floor: if last { 0.3 } else { 0.13 }, feather: if last { 120.0 } else { 46.0 },
+        red: blend(0.08, 0.86, deep), green: blend(0.08, 0.045, deep), blue: blend(0.08, 0.03, deep), lit0: p.sea - 0.1 * h, lit1: p.sea + 0.3 * h,
+        spring: 0.0, drag: 0.0, swirl: 0.0, px: tx - p.w / 2.0, py: 0.0, pull: 0.0, s_cam: 0.0, s_wob: 0.0, s_light: 0.0, s_size: 0.0,
+        minutes: 0.0, tag_x: 0.0, tag_y: 0.0, tag_side: 0.0, tag_light: 0.0,
+    }
+    let head = y + view * blend(0.6, 0.935, ease(p.s4 + 0.5 * h, p.s4 + 1.5 * h, cam))
+    let n: u64 = 0
+    // the scenes you can see from here: first what is behind the words, then what is in front
+    for side in 0..2 {
+        for i in 0..LAYERS {
+            let g = w.layers[i]
+            let m = h * (0.5 + g.reach * 0.5)
+            if cam <= g.lo - m || cam >= g.hi + m { continue }
+            let count = if side == 0 { g.back } else { g.count - g.back }
+            if count == 0 { continue }
+            let breath = if i == LUNGS { 1.0 + std.f32.sin(t * 1.1) * 0.5 } else { 1.0 }
+            orders[n] = Order {
+                from: g.from + (if side == 0 { 0 } else { g.back }), count, place: side.to_u32(), bare: if i == LINE { 1 } else { 0 },
+                cam, wob: if still_air { 0.0 } else { g.wob * breath }, light: 1.0, fog: g.fog,
+                tip: if i == LINE { head } else if i == PAPERS && !still_air { -2.0 } else { -1.0 },
+            }
+            n += 1
+        }
+    }
+
+    // the light at the end of the line, sparks sliding down to it, and how long it has been at it
+    let e: u64 = 0
+    let run: u64 = 4
+    for i in 0..4 { if w.stretch[i].from <= head { run = i } }
+    if run < 4 {
+        let s = w.stretch[run]
+        let at = std.f32.min(head, s.to)
+        if at - y >= -40.0 {
+            let x = if run == 3 { bend(p, at) } else { 0.0 }
+            let pulse = if still_air { 1.0 } else { 0.86 + 0.14 * std.f32.sin(t * 5.7) }
+            let dim = blend(1.0, 0.55, ease(50.0, 150.0, x))
+            extra[0] = Dot { x, y: at, z: 0.0, kind: 1.0, seed: 0.5, size: 7.0, light: 1.0 }
+            extra[1] = Dot { x, y: at, z: 0.0, kind: 11.0, seed: 0.5, size: 84.0, light: 0.15 * pulse * dim }
+            extra[2] = Dot { x, y: at, z: 0.0, kind: 11.0, seed: 0.5, size: 24.0, light: 0.5 * pulse * dim }
+            e = 3
+            if !still_air && at - s.from > 90.0 {
+                for j in 0..3 {
+                    let u = std.f32.fract(t * 0.42 + j.to_f32() / 4.0)
+                    let yy = at - (1.0 - u * u) * std.f32.min(0.62 * h, at - s.from)
+                    if yy > s.from {
+                        extra[e] = Dot { x: if run == 3 { bend(p, yy) } else { 0.0 }, y: yy, z: 0.0, kind: 11.0, seed: 0.5, size: 15.0, light: 0.5 * dim * std.f32.sin(u * 3.1415927) }
+                        e += 1
+                    }
+                }
+            }
+            orders[n] = Order { from: 0, count: e.to_u32(), place: 2, bare: 1, cam, wob: 0.0, light: 1.0, fog: 0.5, tip: -1.0 }
+            n += 1
+            k.stretch = run.to_u32() + 1
+            k.minutes = minutes_at(s, table, at)
+            k.tag_x = x
+            k.tag_y = at - y
+            k.tag_side = if p.w / 2.0 + p.lx + 160.0 < p.w { 0.0 } else { ease(p.lx * 0.15, p.lx * 0.8, x) }
+            k.tag_light = ease(-10.0, 60.0, at - y)
+        }
+    }
+
+    // the cursor. It is fixed to the glass, never to the page
+    if cam > p.fin { w.seen = 1 }
+    if end || blink {
+        let c = cursor_at(w, cam)
+        let louder = w.seen != 0 && cam < p.e0
+        let grow: f32 = if louder && cam > p.sea { 1.7 } else { 1.0 }
+        let cw = c[2] * grow
+        let ch = c[3] * grow
+        let wd: f32 = if p.c1 < cam { 0.8 } else { 0.15 }
+        let count = std.f32.min(CURSOR.to_f32(), std.f32.max(240.0, std.f32.floor(cw * ch * 1.3))).to_u64()
+        let u0 = SWARM * 3
+        for i in 0..count {
+            let u = seeds[u0 + i * 2]
+            let v = seeds[u0 + i * 2 + 1]
+            let shake = if still_air { 0.0 } else { std.f32.sin(t + v * 60.0) * wd * 0.4 }
+            extra[8 + i] = Dot { x: c[0] + (u - 0.5) * cw + shake, y: c[1] + (v - 0.5) * ch, z: 0.0, kind: 3.0, seed: u, size: 1.8, light: 0.95 }
+        }
+        orders[n] = Order { from: 8, count: count.to_u32(), place: 3, bare: if cam < 0.8 * h { 1 } else { 0 }, cam: 0.0, wob: 0.0, light: std.f32.min(1.0, c[4] * (if louder { 2.6 } else { 1.0 })), fog: 0.5, tip: -1.0 }
+        n += 1
+    }
+
+    // the swarm: notes between the rooms, then company in the dark
+    if cam > p.nt - 0.35 * h && cam < p.hx + 0.6 * h { k.swarm = 1 }
+    else if cam > p.e0 - 0.35 * h { k.swarm = 2 }
+    if k.swarm != 0 {
+        let dark = k.swarm == 2
+        w.base = if dark { cam } else { p.h0 }
+        w.acc = std.f32.min(w.acc + dt, 50.0)
+        while w.acc >= 16.0 { w.acc -= 16.7; k.steps += 1 }
+        k.spring = if dark { 0.014 } else { 0.05 }
+        k.drag = if dark { 0.86 } else { 0.8 }
+        k.swirl = if dark { 0.002 } else { 0.0 }
+        k.py = if dark { ty - h / 2.0 } else { ty + y - w.base }
+        k.pull = if thumb == 0 { 0.0 } else if dark { 22.0 } else { -46.0 }
+        k.s_cam = cam - w.base
+        k.s_wob = if still_air { 0.0 } else if dark { 0.4 } else { 1.0 }
+        k.s_size = if dark { blend(2.0, 3.3, ease(p.e1, p.fin - 0.5 * h, cam)) } else { 0.0 }
+        k.s_light = if dark { blend(0.35, 0.9, ease(p.e0, p.e1, cam)) * (if end || blink { 1.0 } else { 0.16 }) } else { 0.85 }
+    } else { w.mode = 0 }
+    k.orders = n.to_u32()
+    look[0] = k
+    world[0] = w
+    n.to_u32()
+}

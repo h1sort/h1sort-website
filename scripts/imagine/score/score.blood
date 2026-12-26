@@ -1,0 +1,545 @@
+namespace score
+
+// What plays, and when. There is no timeline: depth decides everything, and the beat is the
+// blink of the cursor on the screen, once every 1.1 seconds.
+
+/// Where the scenes are on the page, in pixels.
+@repr(C) @derive(Copy)
+pub struct Map {
+    sea: f32, c1: f32, c3: f32, w0: f32, w1: f32, pa: f32, pb: f32, tr: f32, te: f32
+    h0: f32, nt: f32, h1: f32, hx: f32, l0: f32, l1: f32, e0: f32, e1: f32
+    /// the last line, one year of the well, and one screen
+    fin: f32, py: f32, h: f32
+}
+
+/// Everything it remembers between one moment and the next.
+@repr(C) @derive(Copy)
+pub struct Mind {
+    beat: f64, last: f64
+    seed: u32, warm: u32, ring: i32, root: u32, ghost: u32
+    // `glide` follows the scroll smoothly, so nothing steps
+    c: f32, glide: f32, was: f32, vel: f32, poll: f32, ring_t: f32, still_t: f32, t: f32
+    n_swell: f32, n_knock: f32, n_whisper: f32, n_scrape: f32, n_tune: f32, n_talk: f32
+    x: f32, near: f32, beatv: f32
+    // volumes: where they are, where they are going, and how fast
+    now: [f32; 12], goal: [f32; 12], pace: [f32; 12]
+    box_f: f32, drone_f: f32, clus_f: f32, air_f: f32
+    // one memory pair for each layer's filter, left and right
+    z: [f32; 16]
+    fall: f32, squeeze: f32
+    echo: Echo
+}
+
+const G_BOX: u64 = 1
+const G_TICK: u64 = 2
+const G_DREAD: u64 = 3
+const G_PINGS: u64 = 4
+const G_DRONE: u64 = 6
+const G_FALL: u64 = 7
+const G_CLUS: u64 = 8
+const G_PAD: u64 = 9
+const G_AIR: u64 = 10
+const G_HUM: u64 = 11
+
+const BEAT: f64 = 0.36666666666666664
+const TUNE: [[f32; 3]; 16] = [[79.0, 0.0, 76.0], [77.0, 0.0, 0.0], [76.0, 0.0, 72.0], [74.0, 0.0, 71.0], [72.0, 0.0, 69.0], [71.0, 0.0, 74.0], [76.0, 0.0, 0.0], [0.0, 0.0, 0.0], [79.0, 0.0, 76.0], [81.0, 0.0, 0.0], [79.0, 0.0, 72.0], [77.0, 0.0, 74.0], [76.0, 0.0, 69.0], [68.0, 0.0, 71.0], [74.0, 0.0, 0.0], [0.0, 0.0, 71.0]]
+const BASS: [[f32; 3]; 16] = [[48.0, 64.0, 67.0], [53.0, 60.0, 65.0], [48.0, 64.0, 67.0], [55.0, 59.0, 65.0], [57.0, 60.0, 64.0], [56.0, 59.0, 64.0], [57.0, 60.0, 64.0], [52.0, 59.0, 62.0], [48.0, 64.0, 67.0], [53.0, 60.0, 65.0], [52.0, 59.0, 67.0], [50.0, 57.0, 65.0], [57.0, 60.0, 64.0], [52.0, 56.0, 62.0], [50.0, 57.0, 65.0], [55.0, 59.0, 65.0]]
+const LOW: [f32; 6] = [31.0, 32.0, 33.0, 35.0, 36.0, 38.0]
+const PAD: [f32; 7] = [48.0, 55.0, 60.0, 64.0, 67.0, 71.0, 74.0]
+
+priv fn hz(note: f32) -> f32 { 440.0 * std.f32.exp2((note - 69.0) / 12.0) }
+priv fn mix2(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+priv fn ss(a: f32, b: f32, x: f32) -> f32 { let u = std.f32.clamp((x - a) / (b - a), 0.0, 1.0); u * u * (3.0 - 2.0 * u) }
+
+/// The level at a depth, from a list of depth, level, depth, level.
+priv fn env(c: f32, p: [f32]) -> f32 {
+    let n = p.len() / 2
+    if n == 0 { return 0.0 }
+    if c <= p[0] { return p[1] }
+    for i in 1..n {
+        if c < p[i * 2] { return mix2(p[i * 2 - 1], p[i * 2 + 1], (c - p[i * 2 - 2]) / (p[i * 2] - p[i * 2 - 2])) }
+    }
+    p[n * 2 - 1]
+}
+
+/// A struck note: it starts at one pitch, slides to another, and dies away.
+priv fn hit(mut vs: [Voice], sr: f32, bus: u32, src: u32, f0: f32, f1: f32, wait: f32, rise: f32, d: f32, amp: f32, pan: f32) {
+    let slide = d * 0.5 * sr
+    start(mut vs, Voice {
+        src, bus, amp, wait: wait * sr, rise: rise * sr, len: (rise + d) * sr,
+        fade: std.f32.exp2(std.f32.log2(0.0001 / amp) / (d * sr)),
+        inc: f0 / sr, bend: std.f32.exp2(std.f32.log2(f1 / f0) / slide), bend_for: slide,
+        l: std.f32.min(1.0, 1.0 - pan), r: std.f32.min(1.0, 1.0 + pan),
+    })
+}
+
+/// A burst of filtered air.
+priv fn puff(mut vs: [Voice], sr: f32, bus: u32, filt: u32, f: f32, q: f32, wait: f32, d: f32, amp: f32, pan: f32) {
+    start(mut vs, Voice {
+        src: NOISE, filt, bus, amp, wait: wait * sr, rise: 24.0, len: d * sr,
+        fade: std.f32.exp2(std.f32.log2(0.0001 / amp) / (d * sr)), cut0: f, cut1: f, cut2: f, k: 1.0 / q,
+        l: std.f32.min(1.0, 1.0 - pan), r: std.f32.min(1.0, 1.0 + pan),
+    })
+}
+
+/// A small music box: a tine, two overtones of a struck bar.
+priv fn tine(mut vs: [Voice], sr: f32, note: f32, wait: f32, amp: f32, cents: f32, d: f32) {
+    let f = hz(note + cents / 100.0)
+    hit(mut vs, sr, BOX, TRI, f, f, wait, 0.002, d, amp, 0.0)
+    hit(mut vs, sr, BOX, SINE, f * 2.756, f * 2.756, wait, 0.001, d * 0.28, amp * 0.22, 0.0)
+    hit(mut vs, sr, BOX, SINE, f * 5.404, f * 5.404, wait, 0.001, 0.07, amp * 0.16, 0.0)
+}
+
+/// Something large breathing in the dark. `x` is how far down you are, 0 to 1.
+priv fn swell(mut m: Mind, mut vs: [Voice], sr: f32, x: f32, d: f32, amp: f32) {
+    let pick = (chance(mut m.seed) * 5.99).to_u32()
+    if pick == m.root { pick = (pick + 1) % 6 }
+    m.root = pick
+    let n = LOW[pick.to_u64()]
+    let parts: [[f32; 2]; 6] = [[0.0, 0.4], [12.0, 0.3], [12.12, 0.3], [19.0 - x * 1.2, 0.12], [25.0, 0.2 * x], [30.4, 0.12 * x]]
+    for i in 0..6 {
+        let a = parts[i][1]
+        if a < 0.02 { continue }
+        let f = hz(n + parts[i][0])
+        let len = d * sr
+        let side = if i == 1 { -0.35 } else if i == 2 { 0.35 } else { 0.0 }
+        start(mut vs, Voice {
+            src: SAW, filt: 1, bus: DREAD, shape: 1, amp: a * amp, rise: len * 0.55, len,
+            inc: f / sr, bend: std.f32.exp2(-(0.4 + x * 1.6) / 12.0 / len), bend_for: len,
+            cut0: 130.0, cut1: 260.0 + 520.0 * x, cut2: 120.0, k: 0.9, l: 1.0 - std.f32.max(0.0, side), r: 1.0 + std.f32.min(0.0, side),
+        })
+    }
+}
+
+/// A fingernail along a wire: it climbs toward you and stops.
+priv fn scrape(mut m: Mind, mut vs: [Voice], sr: f32, amp: f32) {
+    let d = 1.1 + chance(mut m.seed) * 1.3
+    let pan = chance(mut m.seed) * 1.6 - 0.8
+    let top = 900.0 + chance(mut m.seed) * 900.0
+    for i in 0..3 {
+        let k = if i == 0 { 1.0 } else if i == 1 { 1.47 } else { 2.09 }
+        start(mut vs, Voice {
+            src: NOISE, filt: 2, bus: DREAD, shape: 2, amp: amp * 5.0 / k, rise: d * sr * 0.7, len: d * sr,
+            cut0: 480.0 * k, cut1: mix2(480.0, top, 0.55) * k, cut2: top * k, k: 0.026,
+            l: std.f32.min(1.0, 1.0 - pan), r: std.f32.min(1.0, 1.0 + pan),
+        })
+    }
+}
+
+/// Someone at a door that isn't there.
+priv fn knock(mut m: Mind, mut vs: [Voice], sr: f32, amp: f32) {
+    let pan = chance(mut m.seed) * 1.4 - 0.7
+    let n: u64 = if chance(mut m.seed) < 0.5 { 3 } else { 2 }
+    let third = 0.58 + chance(mut m.seed) * 0.25
+    for i in 0..n {
+        let at = if i == 0 { 0.0 } else if i == 1 { 0.31 } else { third }
+        hit(mut vs, sr, DREAD, TRI, 170.0, 82.0, at, 0.002, 0.16, amp, pan)
+        puff(mut vs, sr, DREAD, 2, 420.0, 2.0, at, 0.07, amp * 0.8, pan)
+    }
+}
+
+/// Crossing into or out of a room.
+priv fn slam(mut vs: [Voice], sr: f32, low: bool) {
+    if low {
+        puff(mut vs, sr, DIRECT, 1, 260.0, 0.8, 0.0, 1.6, 1.0, 0.0)
+        hit(mut vs, sr, DIRECT, TRI, 120.0, 41.0, 0.0, 0.002, 2.2, 0.9, 0.0)
+    } else {
+        puff(mut vs, sr, DIRECT, 1, 2400.0, 0.8, 0.0, 0.5, 0.5, 0.0)
+        hit(mut vs, sr, DIRECT, TRI, 300.0, 90.0, 0.0, 0.002, 0.5, 0.35, 0.0)
+        hit(mut vs, sr, DIRECT, SINE, 2093.0, 2093.0, 0.0, 0.002, 2.4, 0.09, 0.0)
+    }
+}
+
+/// True when it is time again. The next time is never exact, so you can't learn it.
+priv fn due(mut m: Mind, mut at: f32, first: f32, gap: f32) -> bool {
+    if at == 0.0 || at < m.t - 3.0 { at = m.t + first }
+    if m.t < at { return false }
+    at = m.t + gap * (0.7 + chance(mut m.seed) * 0.6)
+    true
+}
+
+priv fn aim(mut m: Mind, k: u64, v: f32, tau: f32) { m.goal[k] = v; m.pace[k] = tau }
+priv fn passed(m: Mind, y: f32) -> bool { (m.was < y) != (m.c < y) }
+
+/// About 50 times a second: look at where you are and decide what should be heard.
+priv fn think(mut m: Mind, mut vs: [Voice], mut ms: [Mouth], mut held: [f32], p: Map, sr: f32, dt: f32) {
+    let c = m.c
+    let h = p.h
+    let s = p.sea
+    let fin = p.fin - 0.5 * h
+    let still = c > fin
+    let room = c > p.h0 && c < p.hx
+    let open: f32 = if still { 0.0 } else { 1.0 }
+    let k: f32 = if still { 0.012 } else { 0.22 }
+    let rk: f32 = if room || std.f32.abs(c - p.hx) < h * 0.4 || std.f32.abs(c - p.h0) < h * 0.4 { 0.02 } else { k }
+    let sink = ss(s - 0.3 * h, p.w0, c)
+    if m.warm != 0 { m.vel += (std.f32.min(6.0, std.f32.abs(c - m.was) / h / dt) - m.vel) * std.f32.min(1.0, dt * 3.0) }
+
+    let boxed = env(c, [s, 0.5, p.c1, 0.34, p.c3, 0.17, p.w0, 0.07, p.w0 + h, 0.0, p.l0, 0.0, p.l0 + h, 0.34, p.l1 - h, 0.3, p.l1, 0.0])
+    aim(mut m, G_BOX, if still { if m.ghost != 0 { 0.42 } else { 0.0 } } else { boxed }, k)
+    m.box_f += ((if still { 2600.0 } else { mix2(8000.0, 700.0, sink) }) - m.box_f) * std.f32.min(1.0, dt * 5.0)
+    aim(mut m, G_TICK, open * env(c, [s - h, 0.16, s, 0.3, p.w0, 0.34, p.te, 0.4, p.h0, 0.55, p.h0 + 1.0, 1.0, p.hx - 1.0, 0.8, p.hx, 0.45, p.l1, 0.6, p.e0, 0.9, fin, 1.5]), k)
+    // the only held sounds in the piece, and they are the end
+    aim(mut m, G_DRONE, open * env(c, [p.e0 - 0.2 * h, 0.0, p.e0 + 0.6 * h, 0.22, p.e1, 0.7, fin, 1.25]), rk)
+    m.drone_f = env(c, [s, 220.0, p.w0, 360.0, p.hx, 300.0, p.e0, 380.0, fin, 1100.0]) * (1.0 + 0.18 * std.f32.sin(m.t * 0.31))
+    aim(mut m, G_FALL, open * env(c, [p.e0, 0.0, p.e1, 0.2, fin, 0.42]), rk)
+    let cl = env(c, [p.h0, 0.0, p.nt, 0.0, p.nt + 0.5 * h, 0.1, p.h1, 0.85, p.hx - 1.0, 1.0, p.hx, 0.0, p.e0, 0.0, p.e1, 0.22, fin, 1.25])
+    let w = std.f32.max(0.0, std.f32.sin(m.t * 0.8))
+    aim(mut m, G_CLUS, open * cl * (if c < p.hx { mix2(w * w, 1.0, ss(p.h1 - 0.9 * h, p.h1 + 0.3 * h, c)) } else { 1.0 }), if room { 0.12 } else { rk })
+    m.clus_f = if c > p.hx { mix2(420.0, 1300.0, ss(p.e1, fin, c)) } else { 1100.0 }
+    let down: f32 = if c > p.hx { -12.0 } else { 0.0 }
+    for i in 0..16 {
+        if chance(mut m.seed) < 0.035 * dt / 0.04 { held[64 + i] = hz(68.0 + i.to_f32() * 0.93 + down + (chance(mut m.seed) - 0.5) * 1.7) / sr }
+        held[48 + i] += (held[64 + i] - held[48 + i]) * std.f32.min(1.0, dt * 2.0)
+    }
+    let lungs = ss(p.tr, p.tr + 0.7 * h, c) * (1.0 - ss(p.te - 0.3 * h, p.te + 0.4 * h, c))
+    let br = 0.5 + 0.5 * std.f32.sin(m.t * 1.1)
+    aim(mut m, G_PAD, open * std.f32.max(env(c, [p.w1 - 0.9 * h, 0.0, p.w1 - 0.08 * h, 0.75, p.w1 + 0.5 * h, 0.42, p.w1 + 1.3 * h, 0.0]), lungs * (0.3 + 0.2 * br)), 0.3)
+    let paper = ss(p.pa, p.pa + 0.6 * h, c) * (1.0 - ss(p.pb, p.pb + 0.4 * h, c))
+    let rush: f32 = if c > s && !room { std.f32.min(0.075, m.vel * 0.03) } else { 0.0 }
+    aim(mut m, G_AIR, open * (lungs * (0.02 + 0.09 * br) + paper * (if chance(mut m.seed) < 0.3 { 0.075 } else { 0.012 }) + rush), if paper > 0.1 { 0.03 } else { 0.25 })
+    m.air_f = if paper > 0.1 { 2600.0 + chance(mut m.seed) * 2600.0 } else { 420.0 + 520.0 * br }
+    let flick: f32 = if room && std.f32.sin(m.t * 0.9) + std.f32.sin(m.t * 2.3) > 1.72 { 0.09 } else { 0.0 }
+    aim(mut m, G_HUM, open * (env(c, [p.h0 - 1.0, 0.0, p.h0, 0.2, p.h0 + 0.5 * h, 0.14, p.h0 + 1.1 * h, 0.0]) + flick), 0.02)
+    aim(mut m, G_PINGS, open * env(c, [p.l0, 0.0, p.l0 + 0.6 * h, 0.9, p.l1, 0.9, p.e0, 0.0]), k)
+
+    // how near it is. The proof and the lungs are the only places it leaves you alone
+    let calm = 1.0 - ss(p.w1 - 0.6 * h, p.w1, c) * (1.0 - ss(p.pa - 0.3 * h, p.pa + 0.5 * h, c))
+    let x = env(c, [s, 0.0, p.w0, 0.3, p.w1 - h, 0.68, p.pa, 0.6, p.tr, 0.72, p.te, 0.78, p.h0, 1.0, p.hx, 0.7, p.l1, 1.0])
+    let near = calm * (1.0 - lungs * 0.96)
+    let dark = c > s - 0.2 * h && !room && c < p.e0 + 0.3 * h
+    m.x = x
+    m.near = if dark { near } else { 0.0 }
+    let dread = if room { env(c, [p.nt - 0.4 * h, 0.0, p.nt, 0.5, p.h1, 1.0]) } else if dark { near * env(c, [s, 0.5, p.w0, 0.75, p.h0, 1.0]) } else { 0.0 }
+    aim(mut m, G_DREAD, if still { if m.ghost != 0 { 1.0 } else { 0.0 } } else { dread }, if room || c > p.h0 - 1.0 { 0.05 } else { 0.4 })
+
+    if dark && near > 0.1 && !still {
+        let a = m.n_swell
+        if due(mut m, mut a, 0.8, mix2(11.0, 6.5, x)) { swell(mut m, mut vs, sr, x, mix2(5.2, 4.0, x), mix2(0.5, 0.85, x)) }
+        m.n_swell = a
+        a = m.n_knock
+        if x > 0.16 && due(mut m, mut a, 5.0, mix2(17.0, 10.0, x)) { knock(mut m, mut vs, sr, mix2(0.12, 0.42, x)) }
+        m.n_knock = a
+        a = m.n_whisper
+        if x > 0.3 && due(mut m, mut a, 4.0, mix2(19.0, 8.0, x)) {
+            // it moves from the far side of the room to right behind you
+            let side = (0.9 - x * 0.5) * (if chance(mut m.seed) < 0.5 { -1.0 } else { 1.0 })
+            speak(mut ms, DREAD, 0, 7, 0.0, mix2(0.18, 0.7, x), mix2(1.45, 1.1, x), mix2(0.86, 1.0, chance(mut m.seed)), std.f32.min(1.0, 1.0 - side), std.f32.min(1.0, 1.0 + side), sr)
+        }
+        m.n_whisper = a
+        a = m.n_scrape
+        if x > 0.5 && due(mut m, mut a, 7.0, mix2(18.0, 9.0, x)) { scrape(mut m, mut vs, sr, mix2(0.2, 0.62, x)) }
+        m.n_scrape = a
+        a = m.n_tune
+        // the tune it was playing, a few notes at a time, further and further out of true
+        if x > 0.24 && c < p.h0 && due(mut m, mut a, 6.0, 13.0) {
+            let i = (chance(mut m.seed) * 13.0).to_u64()
+            for j in 0..3 {
+                let n = TUNE[(i + j) % 16][0]
+                if n > 0.0 {
+                    let f = hz(n - 12.0 - x * 1.4 + chance(mut m.seed) * x * 0.5)
+                    hit(mut vs, sr, DREAD, TRI, f, f * 0.985, j.to_f32() * mix2(0.5, 0.95, x), 0.004, 2.6, 0.16, 0.0)
+                }
+            }
+        }
+        m.n_tune = a
+    }
+    // in the white room they talk to each other, more of them all the time
+    if room && c > p.nt && !still {
+        let a = m.n_talk
+        if due(mut m, mut a, 0.2, mix2(1.5, 0.16, ss(p.nt, p.h1, c))) {
+            let i = (chance(mut m.seed) * 5.99).to_u32()
+            let n = 1 + (chance(mut m.seed) * 2.99).to_u32()
+            let side = chance(mut m.seed) * 1.9 - 0.95
+            speak(mut ms, DREAD, i, if i + n > 7 { 7 } else { i + n }, 0.0, 0.35 + chance(mut m.seed) * 0.4, 0.7 + chance(mut m.seed) * 0.7, 0.8 + chance(mut m.seed) * 0.45, std.f32.min(1.0, 1.0 - side), std.f32.min(1.0, 1.0 + side), sr)
+        }
+        m.n_talk = a
+    }
+
+    // things you pass
+    if m.warm != 0 {
+        if passed(m, p.h0) { slam(mut vs, sr, false) }
+        if passed(m, p.hx) || passed(m, s) { slam(mut vs, sr, true) }
+        if passed(m, p.w1) && c > p.w1 {
+            let up: [f32; 6] = [72.0, 76.0, 79.0, 83.0, 86.0, 91.0]
+            for i in 0..6 {
+                let f = hz(up[i])
+                let at = i.to_f32() * 0.07
+                hit(mut vs, sr, DIRECT, SINE, f, f, at, 0.004, 3.2, 0.13, 0.0)
+                hit(mut vs, sr, DIRECT, SINE, f * 2.756, f * 2.756, at, 0.002, 0.6, 0.03, 0.0)
+            }
+        }
+    }
+    let r = std.f32.floor((c - p.w0) / p.py).to_i32()
+    if r != m.ring {
+        if r >= 0 && r <= 167 && m.t - m.ring_t > 0.042 && !still && m.warm != 0 {
+            let ten = r % 10 == 1
+            let f = 420.0 * std.f32.exp2(r.to_f32() / 167.0 * 1.5)
+            hit(mut vs, sr, DIRECT, SINE, f, f, 0.0, 0.001, if ten { 1.6 } else { 0.12 }, if ten { 0.15 } else { 0.05 }, 0.0)
+            if ten { hit(mut vs, sr, DIRECT, SINE, f * 2.4, f * 2.4, 0.0, 0.001, 0.5, 0.04, 0.0) }
+            m.ring_t = m.t
+        }
+        m.ring = r
+    }
+
+    // the end: it stops. Then, once, the greeting comes back wrong, and someone says it
+    if still {
+        if m.still_t == 0.0 { m.still_t = m.t; m.ghost = 0 }
+        if m.ghost == 0 && m.t - m.still_t > 4.2 {
+            m.ghost = 1
+            tine(mut vs, sr, 72.0, 0.3, 0.5, -34.0, 4.0)
+            tine(mut vs, sr, 69.0, 1.95, 0.5, -34.0, 4.0)
+            tine(mut vs, sr, 70.0, 3.6, 0.5, -34.0, 4.0)
+            speak(mut ms, CLOSE, 0, 7, 6.6 * sr, 0.5, 1.25, 0.93, 1.0, 1.0, sr)
+        }
+    } else {
+        m.still_t = 0.0
+        m.ghost = 0
+    }
+    m.was = c
+    m.warm = 1
+}
+
+/// Every beat that falls inside this block, placed on the exact sample.
+priv fn beats(mut m: Mind, mut vs: [Voice], p: Map, now: f64, sr: f32) {
+    let c = m.c
+    let h = p.h
+    let still = c > p.fin - 0.5 * h
+    let end = now + 128.0 / sr.to_f64()
+    let n = std.f64.ceil(now / BEAT)
+    if n <= m.beat && m.beat - n < 4.0 { n = m.beat + 1.0 }
+    while n * BEAT < end {
+        let at = std.f64.max(0.0, n * BEAT - now).to_f32()
+        m.beat = n
+        let q = (n % 3.0).to_u64()
+        let bar = (std.f64.floor(n / 3.0) % 16.0).to_u64()
+        n += 1.0
+        if still || q > 2 || bar > 15 { continue }
+        if q == 0 {
+            hit(mut vs, sr, TICK, SINE, 1850.0, 1500.0, at, 0.001, 0.035, 0.22, 0.0)
+            puff(mut vs, sr, TICK, 2, 3200.0, 1.2, at, 0.03, 0.3, 0.0)
+            let two = (std.f64.floor(n / 3.0) % 2.0) < 0.5
+            let beat = std.f32.max(ss(p.l1, p.e0 + 0.5 * h, c), if two { ss(0.42, 1.0, m.x) * m.near * 0.5 } else { 0.0 })
+            if beat > 0.001 {
+                hit(mut vs, sr, TICK, TRI, 98.0, 46.0, at, 0.004, 0.42, 0.75 * beat, 0.0)
+                hit(mut vs, sr, TICK, TRI, 84.0, 42.0, at + 0.24, 0.004, 0.3, 0.4 * beat, 0.0)
+            }
+        }
+        let sink = ss(p.sea - 0.3 * h, p.w0, c)
+        let gone = ss(p.sea, p.w0, c) * 0.72
+        let wow = -190.0 * sink + std.f32.sin((n % 1000.0).to_f32() * 0.7) * 26.0 * sink
+        if c < p.w0 + h {
+            let a = TUNE[bar][q]
+            if a > 0.0 && chance(mut m.seed) >= gone { tine(mut vs, sr, a, at, 0.42, wow, 1.5) }
+            if chance(mut m.seed) >= gone { tine(mut vs, sr, BASS[bar][q], at, if q == 0 { 0.2 } else { 0.1 }, wow, 1.0) }
+        }
+        if c > p.l0 && c < p.e0 {
+            let u = (c - p.l0) / (p.l1 - p.l0)
+            let few: [f32; 5] = [48.0, 52.0, 55.0, 59.0, 60.0]
+            let high: [f32; 6] = [98.0, 99.0, 101.0, 104.0, 105.0, 110.0]
+            if chance(mut m.seed) < 0.2 { tine(mut vs, sr, few[(chance(mut m.seed) * 4.99).to_u64()], at, 0.5, -12.0, 2.6) }
+            if chance(mut m.seed) < mix2(0.03, 0.16, std.f32.clamp(u * 1.4, 0.0, 1.0)) + ss(0.72, 1.0, u) * 0.75 {
+                let f = hz(high[(chance(mut m.seed) * 5.99).to_u64()])
+                hit(mut vs, sr, PINGS, SINE, f, f, at + chance(mut m.seed) * 0.36, 0.001, 0.16, 0.11, 0.0)
+            }
+        }
+    }
+}
+
+/// The next volume of a layer, and how much it moves on each sample until then.
+priv fn step(mut m: Mind, k: u64, sr: f32) -> (f32, f32) {
+    let a = m.now[k]
+    let b = a + (m.goal[k] - a) * (1.0 - std.f32.exp2(-1.4427 * 128.0 / (sr * std.f32.max(0.004, m.pace[k]))))
+    if b < 0.00001 { b = 0.0 }
+    m.now[k] = b
+    (a, (b - a) / 128.0)
+}
+
+@inline priv fn turn(mut ph: f32, inc: f32) -> f32 { ph += inc; if ph >= 1.0 { ph -= 1.0 }; ph }
+
+/// The sounds that last: they are always turning, and only heard when their layer is open.
+priv fn sustain(mut m: Mind, mut held: [f32], mut out: [f32], mut wet: [f32], p: Map, sr: f32) {
+    let layer: [f32; 128] = [0.0; 128]
+    // drone
+    let (a, d) = step(mut m, G_DRONE, sr)
+    if a > 0.0 || d != 0.0 {
+        let fs: [[f32; 2]; 5] = [[55.0, 0.5], [110.44, 0.4], [109.43, 0.4], [165.2, 0.22], [232.4, 0.1]]
+        let g = std.f32.tan(3.14159265 * m.drone_f / sr)
+        let a1 = 1.0 / (1.0 + g * (g + 0.87))
+        for i in 0..128 {
+            let s: f32 = 0.0
+            for j in 0..5 { let inc = fs[j][0] / sr; s += wave(SAW, turn(mut held[j], inc), inc) * fs[j][1] * 0.3 }
+            let b = a1 * (m.z[0] + g * (s - m.z[1]))
+            let c = m.z[1] + g * b
+            m.z[0] = 2.0 * b - m.z[0]
+            m.z[1] = 2.0 * c - m.z[1]
+            let v = c * (a + d * i.to_f32())
+            out[i] += v
+            out[128 + i] += v
+            wet[i] += v * 0.3
+            wet[128 + i] += v * 0.3
+        }
+    }
+    // a tone that falls forever, and climbs if you go back up
+    let (fa, fd) = step(mut m, G_FALL, sr)
+    if fa > 0.0 || fd != 0.0 {
+        for j in 0..7 {
+            let q = std.f32.rem_euclid(j.to_f32() - m.glide / (p.h * 3.2) - m.t * 0.035, 7.0)
+            let inc = 46.0 * std.f32.exp2(q) / sr
+            let w = std.f32.sin(3.14159265 * q / 7.0)
+            let v = 0.32 * w * w / (1.0 + q * 0.22)
+            let src = if j < 3 { TRI } else { SINE }
+            for i in 0..128 { layer[i] += wave(src, turn(mut held[8 + j], inc), inc) * v }
+        }
+        for i in 0..128 {
+            let v = layer[i] * (fa + fd * i.to_f32())
+            out[i] += v
+            out[128 + i] += v
+            wet[i] += v * 0.5
+            wet[128 + i] += v * 0.5
+        }
+    }
+    // the crowd
+    let (ca, cd) = step(mut m, G_CLUS, sr)
+    if ca > 0.0 || cd != 0.0 {
+        let g = std.f32.tan(3.14159265 * m.clus_f / sr)
+        let a1 = 1.0 / (1.0 + g * (g + 2.2))
+        for i in 0..128 {
+            let e = ca + cd * i.to_f32()
+            for side in 0..2 {
+                let s: f32 = 0.0
+                for j in 0..8 {
+                    let n = j * 2 + side
+                    let inc = held[48 + n]
+                    s += if n % 3 == 0 { wave(SAW, turn(mut held[16 + n], inc), inc) * 0.085 } else { wave(TRI, turn(mut held[16 + n], inc), inc) * 0.18 }
+                }
+                let z = 2 + side * 2
+                let b = a1 * (m.z[z] + g * (s - m.z[z + 1]))
+                let c = m.z[z + 1] + g * b
+                m.z[z] = 2.0 * b - m.z[z]
+                m.z[z + 1] = 2.0 * c - m.z[z + 1]
+                let v = b * 2.2 * e
+                out[side * 128 + i] += v
+                wet[side * 128 + i] += v * 0.8
+            }
+        }
+    }
+    // the warm chord: the proof, and the lungs
+    let (pa, pd) = step(mut m, G_PAD, sr)
+    if pa > 0.0 || pd != 0.0 {
+        let soft = 1.0 - std.f32.exp2(-9.06 * 1500.0 / sr)
+        for i in 0..128 {
+            let e = pa + pd * i.to_f32()
+            for side in 0..2 {
+                let s: f32 = 0.0
+                for j in 0..7 {
+                    let inc = hz(PAD[j] + (if side == 0 { -0.06 } else { 0.06 })) / sr
+                    s += wave(TRI, turn(mut held[32 + j * 2 + side], inc), inc) * 0.12
+                }
+                m.z[6 + side] += (s - m.z[6 + side]) * soft
+                let v = m.z[6 + side] * e
+                out[side * 128 + i] += v
+                wet[side * 128 + i] += v * 0.8
+            }
+        }
+    }
+    // air
+    let (aa, ad) = step(mut m, G_AIR, sr)
+    if aa > 0.0 || ad != 0.0 {
+        let g = std.f32.tan(3.14159265 * m.air_f / sr)
+        let a1 = 1.0 / (1.0 + g * (g + 1.25))
+        for i in 0..128 {
+            for side in 0..2 {
+                let s = chance(mut m.seed) * 2.0 - 1.0
+                let z = 8 + side * 2
+                let b = a1 * (m.z[z] + g * (s - m.z[z + 1]))
+                let c = m.z[z + 1] + g * b
+                m.z[z] = 2.0 * b - m.z[z]
+                m.z[z + 1] = 2.0 * c - m.z[z + 1]
+                out[side * 128 + i] += b * 1.25 * (aa + ad * i.to_f32())
+            }
+        }
+    }
+    // the lamp in the white room
+    let (ha, hd) = step(mut m, G_HUM, sr)
+    if ha > 0.0 || hd != 0.0 {
+        for i in 0..128 {
+            let v = (wave(SINE, turn(mut held[46], 120.0 / sr), 0.0) * 0.5 + wave(TRI, turn(mut held[47], 240.0 / sr), 0.0) * 0.3 + wave(SAW, turn(mut held[7], 360.0 / sr), 360.0 / sr) * 0.05) * (ha + hd * i.to_f32())
+            out[i] += v
+            out[128 + i] += v
+        }
+    }
+}
+
+/// One block: 128 samples for each ear. `c` is the middle of the screen, `now` the page's clock.
+/// `mix` is scratch, one pair of ears for each layer.
+@export("score_run")
+pub fn run(mut mind: [Mind], mut vs: [Voice], mut ms: [Mouth], mut held: [f32], mut mem: [f32], mut mix: [f32], mut out: [f32], map: [Map], c: f32, now: f64, sr: f32) {
+    if mind.len() < 1 || map.len() < 1 || held.len() < 80 || mix.len() < BUSES * 256 || out.len() < 256 { return }
+    let p = map[0]
+    let m = mind[0]
+    if m.seed == 0 {
+        m.seed = (now * 1000.0 % 1000003.0).to_u32() + 7919
+        m.box_f = 8000.0
+        m.squeeze = 0.0
+        for i in 0..80 { held[i] = chance(mut m.seed) }
+        for i in 0..16 { held[64 + i] = hz(68.0 + i.to_f32() * 0.93) / sr; held[48 + i] = held[64 + i] }
+        m.ring = -1
+    }
+    let dt = 128.0 / sr
+    m.t += dt
+    m.c = c
+    m.glide += (c - m.glide) * (if m.warm == 0 { 1.0 } else { std.f32.min(1.0, dt * 14.0) })
+    m.poll += dt
+    if m.poll >= 0.02 { let e = m.poll; m.poll = 0.0; think(mut m, mut vs, mut ms, mut held, p, sr, e) }
+    beats(mut m, mut vs, p, now, sr)
+
+    for i in 0..mix.len() { mix[i] = 0.0 }
+    for i in 0..256 { out[i] = 0.0 }
+    for i in 0..vs.len() { if vs[i].live != 0 { render(mut vs[i], mut mix, mut m.seed, sr) } }
+    for i in 0..ms.len() { if ms[i].live != 0 { breathe(mut ms[i], mut mix, mut m.seed, sr) } }
+
+    let wet: [f32; 256] = [0.0; 256]
+    sustain(mut m, mut held, mut out, mut wet, p, sr)
+    m.now[0] = 1.0
+    m.goal[0] = 1.0
+    m.now[5] = 1.0
+    m.goal[5] = 1.0
+    let send: [f32; 6] = [1.0, 1.0, 0.35, 0.75, 1.0, 0.0]
+    let soft = 1.0 - std.f32.exp2(-9.06 * std.f32.min(m.box_f, sr * 0.4) / sr)
+    for b in 0..BUSES {
+        let (a, d) = step(mut m, b, sr)
+        if a == 0.0 && d == 0.0 { continue }
+        for side in 0..2 {
+            let at = b * 256 + side * 128
+            for i in 0..128 {
+                let s = mix[at + i]
+                if b == 1 { m.z[12 + side] += (s - m.z[12 + side]) * soft; s = m.z[12 + side] }
+                s *= a + d * i.to_f32()
+                out[side * 128 + i] += s
+                wet[side * 128 + i] += s * send[b]
+            }
+        }
+    }
+    echo(mut m.echo, mut mem, mut wet, sr)
+
+    // hold the loud moments down, lift the quiet ones, and never clip
+    let up = 1.0 - std.f32.exp2(-1.4427 / (0.004 * sr))
+    let fall = 1.0 - std.f32.exp2(-1.4427 / (0.2 * sr))
+    for i in 0..128 {
+        let l = out[i] + wet[i]
+        let r = out[128 + i] + wet[128 + i]
+        let peak = std.f32.max(std.f32.abs(l), std.f32.abs(r))
+        m.squeeze += (peak - m.squeeze) * (if peak > m.squeeze { up } else { fall })
+        let g: f32 = 1.35
+        if m.squeeze > 0.32 { g = 1.35 * std.f32.exp2(-0.75 * std.f32.log2(m.squeeze / 0.32)) }
+        out[i] = limit(l * g) * 0.9
+        out[128 + i] = limit(r * g) * 0.9
+    }
+    mind[0] = m
+}
+
+@inline priv fn limit(x: f32) -> f32 {
+    let a = std.f32.abs(x)
+    if a < 0.6 { x } else { let y = 0.6 + 0.34 * std.f32.tanh((a - 0.6) / 0.34); if x < 0.0 { -y } else { y } }
+}
