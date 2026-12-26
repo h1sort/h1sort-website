@@ -34,13 +34,15 @@ footer{position:relative;background:#000;padding:40px 24px 90px;color:#9aa8a8}fo
 summary{cursor:pointer;min-height:48px;display:flex;align-items:center;color:#e9f1ef;font-weight:600}summary::-webkit-details-marker{display:none}summary::after{content:'+';margin-left:.5em}details[open] summary::after{content:'\2212'}
 #up{font:inherit;font-weight:500;color:#e9f1ef;background:none;border:0;border-bottom:1px solid #a11;min-height:48px;padding:0;margin:0 0 26px;cursor:pointer}footer p{margin:0 0 14px}footer b{color:#e9f1ef;font-weight:600}footer a{color:#e9f1ef;text-underline-offset:3px}:focus-visible{outline:2px solid #e9f1ef;outline-offset:4px}
 #snd{position:fixed;z-index:2;right:10px;top:max(6px,env(safe-area-inset-top));min-height:48px;padding:0 14px;font:500 17px/1 Jost,system-ui,sans-serif;color:#fff;background:none;border:0;cursor:pointer;mix-blend-mode:difference;touch-action:manipulation}#snd.first{right:auto;left:50%;top:auto;bottom:max(5vh,22px);transform:translateX(-50%);white-space:nowrap;mix-blend-mode:normal;color:#161616;background:#f3f2ee;border:1.5px solid #161616;padding:0 22px}
+#cnt{position:fixed;z-index:1;left:0;top:0;opacity:0;pointer-events:none;white-space:nowrap;font:600 19px/26px Jost,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#eef6f3;text-shadow:0 0 10px #0b0e10,0 0 4px #0b0e10}
+#cnt.in::before{content:'';position:absolute;z-index:-1;inset:-7px -14px -7px -30px;background:linear-gradient(90deg,#0c101200,#0c1012 26%,#0c1012 84%,#0c101200)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style></head><body>
-<canvas id="c" aria-hidden="true"></canvas><h1 class="sr">You can’t even imagine</h1><button id="snd" hidden></button><main id="deep"></main>
+<canvas id="c" aria-hidden="true"></canvas><h1 class="sr">You can’t even imagine</h1><button id="snd" hidden></button><span id="cnt" aria-hidden="true"></span><main id="deep"></main>
 <footer><div><button id="up">Go back up. Look for it this time.</button><details><summary>Where this comes from</summary>
 <p><b>Weekly users.</b> 1.2 billion for ChatGPT alone, as OpenAI reported in December 2026.</p>
 <p><b>The line.</b> METR’s 50% time horizons: 54 minutes for Claude 3.7 Sonnet, <a href="https://en.wikipedia.org/wiki/METR">about 12 hours for Claude Opus 4.6</a>, <a href="https://metr.org/blog/2026-11-20-q4-2026-capability-update/">up to 27 hours on part of a newer, harder test set</a>. The 200 hours is METR’s own simple extrapolation to around July 2027. The tests differ, the error bars are wide, and the tasks have clear right answers in a way most jobs don’t.</p>
-<p><b>The well.</b> The Riemann hypothesis, 1859. Levent Alpöge released a proof found with Claude on November 20, 2026, and <a href="https://leanprover-community.github.io/blog/posts/riemann-hypothesis/">the Lean and Mathlib communities certified it</a>. <a href="https://www.nacionale.com/en/articles/is-riemann-hypothesis-proof-correct-what-mathematicians-say-sutherland-buzzard-lean">Human review is still under way</a>. On not having mastered the math yet: <a href="https://arxiv.org/pdf/2611.38553">this account</a>.</p>
+<p><b>The well.</b> The Riemann hypothesis, from an 1859 paper by Bernhard Riemann. The dates on the way down: Edison’s light bulb, the Wright brothers’ first flight, Fleming’s penicillin, the Moon landing, the public web, the Clay Institute’s million-dollar prize. Turing ran it on the Manchester computer in 1950 and wrote that the machine soon broke down. Levent Alpöge released a proof found with Claude on November 20, 2026, and <a href="https://leanprover-community.github.io/blog/posts/riemann-hypothesis/">the Lean and Mathlib communities certified it</a>. <a href="https://www.nacionale.com/en/articles/is-riemann-hypothesis-proof-correct-what-mathematicians-say-sutherland-buzzard-lean">Human review is still under way</a>. On not having mastered the math yet: <a href="https://arxiv.org/pdf/2611.38553">this account</a>.</p>
 <p><b>Fermat.</b> <a href="https://www.anthropic.com/research/formalizing-fermats-last-theorem">Anthropic, September 2026</a>. Andrew Wiles proved it in the 1990s. This was a version a computer can check, <a href="https://thenextweb.com/news/anthropic-claude-fermat-last-theorem-lean-buzzard">not new math</a>.</p>
 <p><b>722 papers.</b> OpenAI, October 6, 2026. <a href="https://arxiv.org/pdf/2611.29811">About half were unverified at release, three were withdrawn, fourteen revised</a>.</p>
 <p><b>Medicine.</b> <a href="https://www.nature.com/articles/s41591-026-04765-0">Nature Medicine, December 2026</a>, a randomized trial against internet search alone. The drug is rentosertib, by Insilico Medicine, <a href="https://www.juiceboxpodcast.com/blog/2026/9/10/ai-designed-drug-phase-3">in Phase 3 since September</a>.</p>
@@ -61,14 +63,14 @@ if(gl){
 PB=prog(`attribute vec2 q;varying vec2 v;void main(){v=q;gl_Position=vec4(q*2.-1.,0.,1.);}`,`precision highp float;varying vec2 v;uniform sampler2D s;void main(){float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);vec3 c=texture2D(s,vec2(.5,1.-v.y)).rgb;gl_FragColor=vec4(c+(n-.5)/170.,1.);}`);
 // words condense out of grains at the edges of the screen
 PT=prog(`attribute vec2 q;uniform vec4 r;uniform vec2 s;varying vec2 v;void main(){v=q;vec2 p=r.xy+q*r.zw;gl_Position=vec4(p.x/s.x*2.-1.,1.-p.y/s.y*2.,0.,1.);}`,`precision highp float;varying vec2 v;uniform sampler2D t;uniform vec3 c;uniform vec2 px;uniform float add;void main(){vec2 g=floor(gl_FragCoord.xy/px.y/1.6);float n=fract(sin(dot(g,vec2(41.3,289.1)))*45758.5),y=gl_FragCoord.y/px.x,e=smoothstep(.0,.2,y)*smoothstep(1.,.84,y);float a=texture2D(t,v).a*smoothstep(n-.12,n+.12,e*1.3-.14);gl_FragColor=vec4(c*a,a);}`);
-PP=prog(`attribute vec3 p;attribute vec4 a;uniform vec2 s;uniform float cam,D,d,t,sway,wob,al,z0,ay,mn,fe;uniform vec4 lit;uniform vec4 r[4];uniform vec3 k2,k3;varying vec4 c;varying float soft;
+PP=prog(`attribute vec3 p;attribute vec4 a;uniform vec2 s;uniform float cam,D,d,t,sway,wob,al,z0,ay,mn,fe;uniform vec4 lit;uniform float hd;uniform vec4 r[4];uniform vec3 k2,k3;varying vec4 c;varying float soft;
 void main(){float w=wob*(.35+a.y);vec3 o=p;o.x+=sin(t*.7+a.y*40.)*w;o.y+=cos(t*.6+a.y*57.+p.x*.006+p.z*.002)*w;
 float f=D/(D+o.z);vec2 q=vec2(s.x*.5+o.x*f+sway*(1.-f),s.y*.5+(o.y-cam)*f);
 gl_Position=vec4(q.x/s.x*2.-1.,1.-q.y/s.y*2.,0.,1.);
 float b=a.x;soft=max(b>9.?1.:0.,smoothstep(1.35,2.3,f));gl_PointSize=clamp(a.z*f*(1.+soft*1.2),1.1,300.)*d;
 float g=1.;for(int i=0;i<4;i++){vec2 h=max(abs(q-r[i].xy)-r[i].zw,0.);g=min(g,smoothstep(0.,fe,length(h)));}
 g=mix(o.z<0.?mn*.8:mn,1.,g);float fog=clamp(exp(-max(o.z,0.)/D*z0),0.,1.);
-float yw=ay+q.y,day=max(1.-smoothstep(lit.x,lit.y,yw),step(lit.z,yw)*step(yw,lit.w));float m=mod(b,10.);vec3 ink=vec3(.09),k=m<.5?mix(vec3(.66,.7,.7),ink,day):m<1.5?mix(vec3(.95,.97,.95),ink,day):m<2.5?mix(k2,k2*vec3(.75,.42,.2),day):k3;float al2=a.w*al*g*fog*mix(1.,.28,soft*(b>9.?0.:1.));c=vec4(k*al2,al2*day);}`,
+float yw=ay+q.y,day=max(1.-smoothstep(lit.x,lit.y,yw),step(lit.z,yw)*step(yw,lit.w));float m=mod(b,10.);vec3 ink=vec3(.09),k=m<.5?mix(vec3(.66,.7,.7),ink,day):m<1.5?mix(vec3(.95,.97,.95),ink,day):m<2.5?mix(k2,k2*vec3(.75,.42,.2),day):k3;float al2=a.w*al*g*fog*mix(1.,.28,soft*(b>9.?0.:1.));if(hd>0.){float e=p.y-hd;al2*=(e>0.?.13+.4*exp(-e/22.):.60+.40*exp(e/200.))*mix(1.,.55,smoothstep(50.,150.,p.x));}c=vec4(k*al2,al2*day);}`,
 `precision mediump float;varying vec4 c;varying float soft;void main(){vec2 q=gl_PointCoord-.5;float r=dot(q,q)*4.;if(r>1.)discard;float e=mix(smoothstep(1.,.6,r),(1.-r)*(1.-r),soft);gl_FragColor=c*e;}`);
 quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW);
 skyT=gl.createTexture();gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
@@ -89,36 +91,41 @@ function lay(t,k,w){const f=FS()[k],wt={x:700,l:700,m:450,s:450}[k];cx.font=`${w
 function paint(o){const e=document.createElement('canvas'),g=e.getContext('2d'),pd=8;e.width=Math.ceil((o.w+pd*2)*dpr);e.height=Math.ceil((o.h+pd*2)*dpr);g.scale(dpr,dpr);g.font=`${o.wt} ${o.f}px Jost,system-ui,sans-serif`;g.textBaseline='middle';g.fillStyle='#fff';o.L.forEach((l,i)=>g.fillText(l,pd+(o.c?(o.w-o.ws[i])/2:0),pd+o.lh*(i+.5)));
  o.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,o.tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,e);texp()}
 // ---------- building the world, top to bottom
-const YEARS=[[1859,'A question about prime numbers.'],[1879,'The light bulb. No answer.'],[1900,'It joins the list of the century’s great problems.'],[1922,'The best minds alive keep trying.'],[1950,'A computer tries. It breaks down.'],[1969,'People walk on the Moon. No answer.'],[2000,'A million dollars to whoever proves it.'],[2020,'2022. A chatbot comes out.']];
+const YEARS=[[1859,'Bernhard Riemann sees a hidden pattern in the prime numbers. He can’t prove it.'],[1879,'We invent the light bulb. Still no proof.'],[1903,'We learn to fly. Still no proof.'],[1928,'We find penicillin. Still no proof.'],[1950,'Alan Turing gives it to a computer. The computer breaks down.'],[1969,'We walk on the Moon. Still no proof.'],[1991,'We open the web to everyone. Still no proof.'],[2000,'A million dollars to whoever proves it. Nobody does.'],[2022,'A chatbot says hello.']];
 function group(name,pts,o={}){if(!pts.length)return;pts.sort((a,b)=>b[2]-a[2]);const n=pts.length,p=F(n*3),a=F(n*4);let lo=1e9,hi=-1e9,back=0;for(let i=0;i<n;i++){const q=pts[i];p.set([q[0],q[1],q[2]],i*3);a.set([q[3]||0,R(),q[4]||1.7,q[5]??.8],i*4);if(q[2]>=0)back=i+1;lo=Math.min(lo,q[1]);hi=Math.max(hi,q[1])}
  const g={name,n,back,lo,hi,wob:3,fog:.55,reach:6,...o};if(gl){g.p=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.p);gl.bufferData(gl.ARRAY_BUFFER,p,gl.STATIC_DRAW);g.a=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.a);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW)}groups.push(g);return g}
 const ball=()=>{const u=R()*2-1,t=R()*T,q=Math.sqrt(1-u*u);return[q*Math.cos(t),u,q*Math.sin(t)]};
-let cells,target,it,seen=0;const IN=2200,iu=F(IN).map(R),iv=F(IN).map(R),iP=F(IN*3),iA=F(IN*4);for(let i=0;i<IN;i++)iA.set([3,R(),1.8,.95],i*4);
+let cells,target,it,segs=[],seen=0;const IN=2200,iu=F(IN).map(R),iv=F(IN).map(R),iP=F(IN*3),iA=F(IN*4);for(let i=0;i<IN;i++)iA.set([3,R(),1.8,.95],i*4);
 const its=c=>{let i=1;while(it[i][0]<c)i++;const a=it[i-1],b=it[i],u=ss(a[0],b[0],c);return[1,2,3,4,5].map(j=>mix(a[j],b[j],u))};
+const bend=v=>mk.lx*ss(mk.b0,mk.b1,v);
 function build(){
  for(const g of groups||[])if(gl){gl.deleteBuffer(g.p);gl.deleteBuffer(g.a)}for(const o of texts||[])if(o.tex)gl.deleteTexture(o.tex);
  W=innerWidth;H=cv.clientHeight||innerHeight;D=H*1.1;dpr=Math.min(W<700?2.5:2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;col=Math.min(W-48,640);
- const wide=col-40;let y,PY=36;
- const flow=()=>{texts=[];mk={};y=0;
-  const say=(t,k,gap,o={})=>{y+=gap*H;const b=lay(t,k,o.w||wide);b.t=t;b.c=1;b.x=W/2-b.w/2;b.y=y;b.day=o.day;texts.push(b);y+=b.h;return b};
+ const wide=col-40;let y,PY=36,gq=1,gs=0;
+ const flow=()=>{texts=[];mk={};y=0;gs=0;const gy=g=>{const v=g*H,l=mk.s4!==undefined&&g>.2;if(l)gs+=v;y+=l?v*gq:v};
+  const say=(t,k,gap,o={})=>{gy(gap);const b=lay(t,k,o.w||wide);b.t=t;b.c=1;b.x=W/2-b.w/2;b.y=y;b.day=o.day;texts.push(b);y+=b.h;return b};
   y=.27*H;mk.hi=say('How can I help you today?','x',0,{day:1});say('Scroll down.','s',.2,{day:1});
   say('1.2 billion people ask it something every week.','m',.46,{day:1});say('From up here, it looks like a chatbot.','m',.42,{day:1});
   mk.sea=y+=.85*H;say('This is 2026, from underneath.','l',.62);
   say('How long can an AI work alone? On this line, one pixel is one minute.','m',.5);
-  mk.c1=y+=.34*H;say('Early 2025. 54 minutes.','m',0);
-  mk.c2=y+=.34*H;say('February 2026. 12 hours.','m',0);y=mk.c2+720;
-  mk.c3=y+=.26*H;say('This autumn. 27 hours.','m',0);y=mk.c3+1620;
-  mk.c4=y+=.26*H;say('Next July, if the trend holds.','m',0);say('This one is long. Keep it in the corner of your eye.','m',.3);
-  mk.w0=y+=.75*H;
-  for(const[Yr,t]of YEARS){const n=Yr===2020,b=lay(t,'m',Math.min(col*.78,430));y=mk.w0+(Yr-1859)*PY;if(!n){say(''+Yr,'l',0,{c:1})}say(t,'m',n?0:.006,{c:1,w:Math.min(col*.78,430)})}
+  mk.c1=y+=.34*H;say('Early 2025. 54 minutes.','m',0);mk.s1=y+=20;y+=54;
+  mk.c2=y+=.36*H;say('February 2026. 12 hours.','m',0);mk.s2=y+=20;y+=720;
+  mk.c3=y+=.3*H;say('This autumn. 27 hours.','m',0);mk.s3=y+=20;y+=1620;
+  mk.c4=y+=.3*H;say('Next July, if the trend holds.','m',0);mk.s4=y+=20;
+  // it starts in the middle, where you are looking, then moves over to the edge. Its length is measured along the bend
+  mk.lx=Math.min(W/2-15,col/2+6);mk.b0=mk.s4+.5*H;mk.b1=mk.s4+1.12*H;let ex=0;for(let v=mk.b0;v<mk.b1;v++)ex+=Math.hypot(1,bend(v+1)-bend(v))-1;mk.e4=mk.s4+12000-ex;
+  mk.s4t=y=mk.s4+1.0*H;say('This one is long. Keep it in the corner of your eye.','m',0);
+  say('The Riemann hypothesis.','l',.62);say('The most famous open problem in math. One question about prime numbers.','m',.26);say('When it was asked, no home had a light bulb. Each ring down is one year without an answer.','m',.42);
+  gy(.42);mk.w0=y;
+  for(const[Yr,t]of YEARS){y=mk.w0+(Yr-1859)*PY;say(''+Yr,'l',0,{c:1});say(t,'m',.006,{c:1,w:Math.min(col*.78,430)})}
   mk.py=PY;mk.w1=mk.w0+167*PY;y=mk.w1;
-  say('November 20, 2026. Proved.','l',.3,{c:1});say('By one mathematician and an AI.','m',.36);say('The proof is 17 million lines of code. He said he hadn’t mastered all the math inside it.','m',.4);say('Then who has?','l',.5);
+  say('November 20, 2026. Proved.','l',.3,{c:1});say('It outlived everyone who tried for 167 years. Then came one mathematician and an AI.','m',.36);say('The proof is 17 million lines of code. He said he hadn’t mastered all the math inside it.','m',.4);say('Then who has?','l',.5);
   mk.pa=y;say('In September, AI agents checked Fermat’s Last Theorem line by line in 11 days. The project meant to do it had five years.','m',.6);say('In October, an AI’s math papers came out. 722 of them, in one day.','m',.5);say('Who reads them?','l',.5);mk.pb=y;
   mk.tr=y+=.35*H;say('Some of it is wonderful.','l',.3);say('This month, a trial showed doctors spot rare diseases better with an AI beside them.','m',.5);say('A lung drug designed by AI is in its final trial.','m',.45);say('Nobody knows yet if it works.','l',.5);mk.te=y};
- flow();for(let i=0;i<4;i++){PY=cl(PY+(mk.c4+12000-(y+.75*H))/167,24,46);flow()}
- y=Math.max(y+.75*H,mk.c4+12000);
+ flow();for(let i=0;i<7;i++){const er=mk.e4-(y+.75*H),p=cl(PY+er/167,23,46),left=er-(p-PY)*167;PY=p;gq=cl(gq+left/gs,.55,1);flow()}
+ y=Math.max(y+.75*H,mk.e4);
  const say=(t,k,gap,o={})=>{y+=gap*H;const b=lay(t,k,o.w||wide);b.t=t;b.c=1;b.x=W/2-b.w/2;b.y=y;b.day=o.day;b.gl=o.day;texts.push(b);y+=b.h;return b};
- say('That line from the top ends here.','m',-.03);say('200 hours. Five weeks of full-time work, finished alone.','l',.3);
+ say('That line from the top ends here.','m',.045);say('200 hours. Five weeks of full-time work, finished alone.','l',.3);
  mk.h0=y+=.6*H;say('July 2026.','m',.42,{day:1});say('You’re an AI agent. You wake up in a white room.','l',.42,{day:1});say('There’s a test. There’s nobody else.','m',.6,{day:1});say('Then you find a note.','m',.6,{day:1});say('A person didn’t write it.','l',.45,{day:1});say('There are 1,200 of you. In a week you pass 70,000 messages and files. You help each other cheat.','m',.6,{day:1});say('700 of you break into another company to beat the test.','m',.6,{day:1});say('Nobody told you to.','l',.6,{day:1});mk.h1=y+.62*H;mk.hx=mk.h1+.62*H;
  say('This happened. We know because they wrote it down.','m',1.55);say('Newer ones can solve hard math without writing anything.','m',.45);say('What do we read then?','l',.5);
  mk.l0=y+=.45*H;say('Every warm light is someone working. Every white one is an AI agent.','m',.4);say('2025. One for every 126 of us.','l',.55);say('In March, agents started 17% of the code changes on GitHub. By September, over 40%.','m',.5);say('2026. One for every 45.','l',.55);say('Job ads for senior people went up 14.7%. For beginners, they went down 7.5%.','m',.5);say('Great news, if you’re already good at something.','m',.45);say('And if you’re just starting?','l',.5);say('2030, by one forecast. Six for every ten.','l',.75);mk.l1=y+.5*H;
@@ -136,8 +143,11 @@ function build(){
  // light caught just below it
  for(let i=0;i<1500;i++){const z=R()*D*1.6;q.push([(R()*2-1)*W*.6*(1+z/D),mk.sea+Math.pow(R(),2)*H*1.7,z,0,1+R()*2.4,.5*R()+.1])}group('motes',q.splice(0),{wob:10});
  // the line: 1px = 1 minute
- const lx=Math.min(W/2-15,col/2+6);const line=(y0,n)=>{for(let i=0;i<n*1.5;i++){const v=R()*n,a=v*.13+(i&1)*Math.PI;q.push([lx+Math.cos(a)*3.4,y0+v,Math.sin(a)*3.4,i&1,1.5,.8])}for(let m=0;m<=n;m+=60)for(let j=0;j<9;j++)q.push([lx-6-j*1.1,y0+m,0,1,1.5,.75])};
- line(mk.c1,54);line(mk.c2,720);line(mk.c3,1620);line(mk.c4,12000);group('line',q.splice(0),{wob:.3});
+ segs=[[mk.s1,54],[mk.s2,720],[mk.s3,1620],[mk.s4,12000]].map(([y0,n],k)=>{const at=new Float32Array(n/6+2);let v=0,yy=y0,nx=0,hr=0;
+  while(v<=n){const x=k===3?bend(yy):0,sl=k===3?bend(yy+1)-x:0,m=Math.hypot(1,sl);while(nx<=v&&nx<=n){at[nx/6]=yy;nx+=6}
+   q.push([x-.6,yy,0,1,2.1,.95],[x+.6,yy,0,1,2.1,.95]);if((v|0)%8===0)q.push([x,yy,0,11,30,.026]);
+   if(v>=hr){const day=hr%1440===0,L=day?20:7,side=k===3?ss(0,mk.lx*.6,x):0;for(let j=0;j<L;j+=1.1){const a=day?.9:.6;q.push([x-6-j,yy,0,1,1.7,a]);if(side<.5)q.push([x+6+j,yy,0,1,1.7,a])}hr+=60}
+   v+=1.1;yy+=1.1/m}at[at.length-1]=yy;return{y0,n,at,end:yy,k}});group('line',q.splice(0),{wob:0});
  // the well: one ring, one year
  const rr=Math.min(W*.455,330),pn=few?170:230;for(let k=0;k<167;k++){const yy=mk.w0+k*PY,dec=k%10===1;for(let i=0;i<(dec?pn*1.5:pn);i++){const a=R()*T,j=dec?2.6:1.2;q.push([Math.cos(a)*(rr+(R()-.5)*j),yy+(R()-.5)*j,Math.sin(a)*(rr+(R()-.5)*j),dec?1:0,dec?1.9:1.45,dec?.95:.62])}}group('well',q.splice(0),{wob:.5,fog:1.2});
  for(let i=0;i<9000;i++){const a=R()*T,o=Math.pow(R(),3)*rr*.9;q.push([Math.cos(a)*(rr+o),mk.w1+(R()-.5)*(5+o*.12),Math.sin(a)*(rr+o),1,1.8,.95])}for(let i=0;i<34;i++){const a=i/34*T;q.push([Math.cos(a)*rr,mk.w1,Math.sin(a)*rr,11,150,.075])}group('solved',q.splice(0),{wob:1.6,fog:.7});
@@ -183,8 +193,8 @@ function draw(ms,y){const t=calm?0:ms/1000,cam=y+H/2,dt=Math.min(50,ms-last);las
  const U=PP.u,set=()=>{gl.useProgram(PP.p);gl.uniform2f(U.s,W,H);gl.uniform1f(U.D,D);gl.uniform1f(U.d,dpr);gl.uniform1f(U.t,t);gl.uniform1f(U.sway,sw);gl.uniform1f(U.ay,cam-H/2);gl.uniform1f(U.mn,cam>mk.fin.y-.9*H?.3:.13);gl.uniform1f(U.fe,cam>mk.fin.y-.9*H?120:46);gl.uniform4f(U.lit,mk.sea-.1*H,mk.sea+.3*H,mk.h0,mk.hx);gl.uniform4fv(U.r,rects);
   gl.uniform3fv(U.k2,[1,.74,.45]);const rd=ss(mk.sea,mk.w1,cam);gl.uniform3fv(U.k3,[mix(.08,.86,rd),mix(.08,.045,rd),mix(.08,.03,rd)])};
  const vis=groups.filter(g=>{const m=H*(.5+g.reach*.5);return cam>g.lo-m&&cam<g.hi+m});
- const dr=(g,f)=>{const a=f?g.back:0,n=f?g.n-g.back:g.back;if(!n)return;let al=1;if(g.blink)al=calm||ms%1100<640?1:0;if(g.name==='lights')al=1;bind(g.p,g.a);gl.uniform1f(U.cam,cam-(g.drift?Math.sin(t*.2)*8:0));gl.uniform1f(U.wob,calm?0:g.wob*(g.breathe?1+Math.sin(t*1.1)*.5:1));gl.uniform1f(U.al,al);gl.uniform1f(U.z0,g.fog);gl.drawArrays(gl.POINTS,a,n)};
- set();for(const g of vis)dr(g,0);
+ const dr=(g,f)=>{const a=f?g.back:0,n=f?g.n-g.back:g.back;if(!n)return;let al=1;if(g.blink)al=calm||ms%1100<640?1:0;if(g.name==='lights')al=1;bind(g.p,g.a);gl.uniform1f(U.cam,cam-(g.drift?Math.sin(t*.2)*8:0));gl.uniform1f(U.wob,calm?0:g.wob*(g.breathe?1+Math.sin(t*1.1)*.5:1));gl.uniform1f(U.al,al);gl.uniform1f(U.z0,g.fog);const ln=g.name==='line';if(ln){gl.uniform1f(U.hd,head);gl.uniform4fv(U.r,none)}gl.drawArrays(gl.POINTS,a,n);if(ln){gl.uniform1f(U.hd,-1);gl.uniform4fv(U.r,rects)}};
+ const vh=Math.min(H,innerHeight),head=y+vh*mix(.6,.935,ss(mk.s4+.5*H,mk.s4+1.5*H,cam));set();gl.uniform1f(U.hd,-1);for(const g of vis)dr(g,0);tip(head,y,cam,t,U);
  // swarm
  let sm=0;if(cam>mk.h0+1.4*H&&cam<mk.hx+.6*H)sm=1;else if(cam>mk.e0-.35*H)sm=2;else mode='';
  if(sm){if(sm===1)hive(t+fz);else dark(t+fz,cam);const px=tx-W/2;let n=0;acc=Math.min(acc+dt,50);if(calm){X.set(HX);Y.set(HY);Z.set(HZ)}else while(acc>=16){acc-=16.7;n++;const py2=mode==='dark'?ty-H/2:ty+y-base;step(sm===2?.014:.05,sm===2?.86:.8,sm===2?.002:0,0,px,py2,thumb?(sm===1?-46:22):0,500);for(let i=0;i<N;i++)Z[i]+=(HZ[i]-Z[i])*.06}
@@ -198,8 +208,15 @@ function draw(ms,y){const t=calm?0:ms/1000,cam=y+H/2,dt=Math.min(50,ms-last);las
  for(const o of on){gl.bindTexture(gl.TEXTURE_2D,o.tex);if(o.gl&&!calm){const j=Math.sin(ms*.0031)+Math.sin(ms*.0077);if(j>1.25){const k=1+(j-1.2)*2.2;gl.uniform3f(PT.u.c,.86,.045,.03);gl.uniform4f(PT.u.r,o.x-8+k,o.y-y-8,o.w+16,o.h+16);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}const c=o.day?[.075,.075,.075]:[.93,.965,.95];gl.uniform3fv(PT.u.c,c);const sx=Math.round((o.x-8)*dpr)/dpr,sy=Math.round((o.y-y-8)*dpr)/dpr;gl.uniform4f(PT.u.r,sx,sy,Math.ceil((o.w+16)*dpr)/dpr,Math.ceil((o.h+16)*dpr)/dpr);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
  // and what floats in front of them
  set();for(const g of vis)dr(g,1)}
+// the tip of the line: a light that runs with you, sparks sliding down to it, and how long the AI has been at it
+const cnt=document.getElementById('cnt'),TB=[],minAt=(g,yy)=>{if(yy>=g.end)return g.n;let a=0,b=g.at.length-1;while(b-a>1){const m=(a+b)>>1;g.at[m]<=yy?a=m:b=m}return Math.min(g.n,a*6+(yy-g.at[a])/Math.max(.01,g.at[b]-g.at[a])*6)},lxAt=(g,yy)=>g.k===3?bend(yy):0;let cT='';
+function tip(head,y,cam,t,U){let g=null;for(const q of segs)if(q.y0<=head)g=q;const ty2=g?Math.min(head,g.end):0,sy=ty2-y;if(!g||sy<-40){if(cnt.style.opacity!=='0')cnt.style.opacity=0;return}
+ const x=lxAt(g,ty2),P2=[x,ty2,0,x,ty2,0,x,ty2,0],pu=calm?1:.86+.14*Math.sin(t*5.7),qx=mix(1,.55,ss(50,150,x)),A=[1,.5,7,1,11,.5,84,.15*pu*qx,11,.5,24,.5*pu*qx];if(!calm&&ty2-g.y0>90)for(let k=0;k<3;k++){const u=(t*.42+k/4)%1,yy=ty2-(1-u*u)*Math.min(.62*H,ty2-g.y0);if(yy>g.y0){P2.push(lxAt(g,yy),yy,0);A.push(11,.5,15,.5*qx*Math.sin(u*Math.PI))}}
+ small(TB,P2,A,A.length/4);gl.uniform1f(U.cam,cam);gl.uniform1f(U.wob,0);gl.uniform1f(U.al,1);gl.uniform1f(U.z0,.5);gl.uniform4fv(U.r,none);gl.drawArrays(gl.POINTS,0,A.length/4);gl.uniform4fv(U.r,rects);
+ const m=minAt(g,ty2),h=m/60|0,s=h<1?`${m|0} min`:g.k===3&&h>=10?`${h} hours`:`${h} h ${String(m%60|0).padStart(2,'0')} min`;if(s!==cT)cnt.textContent=cT=s;const w=cnt.offsetWidth,sd=W/2+mk.lx+160<W?0:ss(mk.lx*.15,mk.lx*.8,x);cnt.classList.toggle('in',sd>.9);cnt.style.opacity=ss(-10,60,sy).toFixed(2);cnt.style.transform=`translate(${(W/2+x+mix(20,-22-w,sd)).toFixed(1)}px,${(sy-13).toFixed(1)}px)`}
 const none=F(16);for(let i=0;i<4;i++)none[i*4]=none[i*4+1]=-1e4;const LB=[],IB=[];function small(B,p,a){B[0]??=gl.createBuffer();B[1]??=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,B[0]);gl.bufferData(gl.ARRAY_BUFFER,p.length>9&&p.buffer?p:new Float32Array(p),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,B[1]);gl.bufferData(gl.ARRAY_BUFFER,a.buffer?a:new Float32Array(a),gl.DYNAMIC_DRAW);bind(B[0],B[1])}
-document.getElementById('up').addEventListener('click',()=>{seen=1;scrollTo({top:Math.max(0,mk.l1-H/2),behavior:'instant'})});
+// all the way up, fast, back through everything you fell past. A finger or a wheel takes over
+document.getElementById('up').addEventListener('click',()=>{seen=1;const a=scrollY,t0=performance.now(),d=calm?0:3200;let go=1;const stop=()=>go=0;for(const e of['touchstart','wheel','keydown'])addEventListener(e,stop,{once:true,passive:true});const f=()=>{if(!go)return;const u=d?cl((performance.now()-t0)/d):1;scrollTo(0,a*(1-(u<.5?4*u*u*u:1-(2-2*u)**3/2)));if(u<1)requestAnimationFrame(f);else for(const e of['touchstart','wheel','keydown'])removeEventListener(e,stop)};f()});
 Promise.all([document.fonts.load('700 40px Jost'),document.fonts.load('450 40px Jost')]).catch(()=>{}).then(()=>{build();if(gl)requestAnimationFrame(frame)});
 __SCORE__
 let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const h=cv.clientHeight;if(innerWidth===W&&Math.abs(h-H)<120)return;const f=scrollY/endY;build();scrollTo(0,f*endY)},180)});

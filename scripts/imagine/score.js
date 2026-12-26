@@ -1,6 +1,6 @@
 // ---------- the score. No recordings: every sound is made here, from where you are.
 // The cursor blinks every 1,100 ms, and that is the beat. Depth decides the rest.
-const Score=(()=>{let ac,on=false,out,end,wet,box,boxF,tickG,drone,droneF,shep=[],shepG,clus=[],clusG,clusF,pad,air,airF,hum,pings,beat=0,camL=0,ring=-1,ringT=0,ghost=0,stillT=0,off=0,timer,noise;
+const Score=(()=>{let ac,on=false,out,end,wet,box,boxF,tickG,drone,droneF,shep=[],shepG,clus=[],clusG,clusF,pad,air,airF,hum,pings,beat=0,camL=0,ring=-1,ringT=0,ghost=0,stillT=0,off=0,timer,noise,stuck=false,tell=()=>{};
 const B=1100/3000,m=n=>440*2**((n-69)/12),gain=(v,to)=>{const g=ac.createGain();g.gain.value=v;if(to)for(const d of[].concat(to))g.connect(d);return g},filt=(type,f,q,to)=>{const n=ac.createBiquadFilter();n.type=type;n.frequency.value=f;n.Q.value=q;n.connect(to);return n},
 osc=(type,f,to,det=0)=>{const o=ac.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=det;o.connect(to);o.start();return o},
 to=(p,v,k=.25)=>p.setTargetAtTime(v,ac.currentTime,k);
@@ -12,10 +12,10 @@ function puff(t,f,q,d,v,dst,type='bandpass'){const s=ac.createBufferSource(),g=a
 const tine=(n,t,v,c=0,d=1.5)=>{const f=m(n);hit('triangle',f,f,t,.002,d,v,box,c);hit('sine',f*2.756,f*2.756,t,.001,d*.28,v*.22,box,c);hit('sine',f*5.404,f*5.404,t,.001,.07,v*.16,box,c)};
 const TUNE=[[79,0,76],[77,0,0],[76,0,72],[74,0,71],[72,0,69],[71,0,74],[76,0,0],[0,0,0],[79,0,76],[81,0,0],[79,0,72],[77,0,74],[76,0,69],[68,0,71],[74,0,0],[0,0,71]],
 BASS=[[48,64,67],[53,60,65],[48,64,67],[55,59,65],[57,60,64],[56,59,64],[57,60,64],[52,59,62],[48,64,67],[53,60,65],[52,59,67],[50,57,65],[57,60,64],[52,56,62],[50,57,65],[55,59,65]];
-function init(){
+function init(){shep=[];clus=[];ring=-1;camL=0;beat=0;off=0;stillT=0;ghost=0;stuck=false;
  // without this, iPhones mute web audio while the ring switch is on silent
  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
- ac=new(self.AudioContext||self.webkitAudioContext)();const sr=ac.sampleRate;
+ ac=new(self.AudioContext||self.webkitAudioContext)();ac.onstatechange=()=>{if(ac.state==='interrupted')stuck=true;tell()};const sr=ac.sampleRate;
  const cp=ac.createDynamicsCompressor();cp.threshold.value=-14;cp.ratio.value=6;cp.attack.value=.004;cp.release.value=.2;const lim=ac.createWaveShaper(),lc=F(2049);for(let i=0;i<2049;i++){const x=i/1024-1,a=Math.abs(x);lc[i]=Math.sign(x)*(a<.6?a:.6+.34*Math.tanh((a-.6)/.34))}lim.curve=lc;cp.connect(lim);end=gain(1,ac.destination);lim.connect(end);out=gain(0,cp);
  noise=ac.createBuffer(1,sr*3,sr);const nd=noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
  const ir=ac.createBuffer(2,sr*4,sr);for(let c=0;c<2;c++){const d=ir.getChannelData(c);let l=0;for(let i=0;i<d.length;i++){const u=i/d.length;l+=(Math.random()*2-1-l)*mix(.6,.06,u**.5);d[i]=l*(1-u)**3.2*Math.min(1,i/(sr*.012))}}
@@ -29,7 +29,7 @@ function init(){
  hum=gain(0,out);osc('sine',120,gain(.5,hum));osc('triangle',240,gain(.3,hum));osc('sawtooth',360,gain(.05,hum));osc('sine',3150,gain(.018,hum));pings=gain(0,out);pings.connect(wet)}
 function slam(low){const t=ac.currentTime+.01;puff(t,low?260:2400,.4,low?1.6:.5,low?1:.5,[out,wet],'lowpass');hit('triangle',low?120:300,low?41:90,t,.002,low?2.2:.5,low?.9:.35,[out,wet]);if(!low)hit('sine',2093,2093,t,.002,2.4,.09,[out,wet])}
 function tick(){if(!on||!mk||!mk.fin)return;const c=scrollY+H/2,now=performance.now(),t=now/1000,A=ac.currentTime,fin=mk.fin.y-.5*H,still=c>fin;
- const ts=ac.getOutputTimestamp?.(),o2=ts&&ts.performanceTime>0?ts.contextTime-ts.performanceTime/1000:A-t;off=off&&Math.abs(o2-off)<.08?off+(o2-off)*.05:o2;
+ const ts=ac.getOutputTimestamp?.(),o1=A-t;let o2=ts&&ts.performanceTime>0?ts.contextTime-ts.performanceTime/1000:o1;if(Math.abs(o2-o1)>.4)o2=o1;/* after a pause some browsers report an old time */off=off&&Math.abs(o2-off)<.08?off+(o2-off)*.05:o2;
  const S=mk.sea,cut=v=>still?0:v,k=still?.012:.22,room=c>mk.h0&&c<mk.hx,rk=room||Math.abs(c-mk.hx)<H*.4||Math.abs(c-mk.h0)<H*.4?.02:k;
  const sink=ss(S-.3*H,mk.w0,c);
  to(box.gain,cut(env(c,[S,.5],[mk.c1,.34],[mk.c3,.17],[mk.w0,.07],[mk.w0+H,0],[mk.l0,0],[mk.l0+H,.34],[mk.l1-H,.3],[mk.l1,0]))||(still&&ghost?.42:0),k);to(boxF.frequency,still?2600:mix(8000,700,sink),.2);
@@ -57,7 +57,18 @@ function tick(){if(!on||!mk||!mk.fin)return;const c=scrollY+H/2,now=performance.
   if(c<mk.w0+H){const a=TUNE[bar][q],b=BASS[bar][q];if(a&&Math.random()>=gone)tine(a,at,.42,wow);if(Math.random()>=gone)tine(b,at,q?.1:.2,wow,1)}
   if(c>mk.l0&&c<mk.e0){const u=(c-mk.l0)/(mk.l1-mk.l0);if(Math.random()<.2)tine([48,52,55,59,60][Math.random()*5|0],at,.5,-12,2.6);if(Math.random()<mix(.03,.16,cl(u*1.4))+ss(.72,1,u)*.75){const f=m([98,99,101,104,105,110][Math.random()*6|0]);hit('sine',f,f,at+Math.random()*B,.001,.16,.11,pings)}}}
  beat=n}
-return{get on(){return on},async toggle(){if(!ac)init();on=!on;if(on){try{const b=ac.createBufferSource();b.buffer=ac.createBuffer(1,1,22050);b.connect(ac.destination);b.start(0)}catch{}ac.resume?.();camL=0;beat=0;off=0;clearInterval(timer);timer=setInterval(tick,40);tick();to(out.gain,.9,.25)}else{to(out.gain,0,.06);clearInterval(timer);setTimeout(()=>{if(!on)ac.suspend?.()},400)}return on},
-wake(){if(on&&ac.state!=='running'&&!document.hidden)ac.resume?.()},hide(){if(on&&ac)document.hidden?ac.suspend?.():ac.resume?.()}}})();
-{const b=document.getElementById('snd'),say=()=>{const top=scrollY<innerHeight*.35;b.classList.toggle('first',top);const l=Score.on?'Mute':top?'Play with sound':'Sound';if(b.textContent!==l)b.textContent=l};b.addEventListener('click',()=>{Score.toggle();say()});addEventListener('scroll',say,{passive:true});say();b.hidden=false;
-for(const e of['pointerup','touchend','click'])addEventListener(e,()=>Score.wake(),{passive:true});document.addEventListener('visibilitychange',()=>Score.hide())}
+// Phones stop the sound when you leave, and sometimes never give it back: the clock says it runs, but it stands still.
+// So after every return we watch the clock, and if it is stuck the next tap builds the whole thing again.
+const poke=()=>{try{const b=ac.createBufferSource();b.buffer=ac.createBuffer(1,1,22050);b.connect(ac.destination);b.start(0)}catch{}ac.resume?.()?.catch?.(()=>{})};
+const watch=()=>{const a=ac,c=a.currentTime;setTimeout(()=>{if(on&&a===ac&&!document.hidden&&a.currentTime===c){stuck=true;tell()}},500)};
+const start=()=>{poke();clearInterval(timer);timer=setInterval(tick,40);tick();to(out.gain,.9,.25);watch()};
+return{get on(){return on},get heard(){return on&&ac.state==='running'&&!stuck},set tell(f){tell=f},toggle(){if(!ac)init();on=!on;if(on){camL=0;beat=0;off=0;start()}else{to(out.gain,0,.06);clearInterval(timer);setTimeout(()=>{if(!on)ac.suspend?.()},400)}tell();return on},
+// called from a tap, the only moment a phone lets sound start
+wake(){if(!on||document.hidden)return;if(stuck){try{ac.onstatechange=null;ac.close()}catch{}init();start();tell()}else if(ac.state!=='running'){poke();watch()}},
+hide(){if(!on||!ac)return;if(document.hidden)ac.suspend?.()?.catch?.(()=>{});else{camL=0;ac.resume?.()?.catch?.(()=>{});watch();tell()}}}})();
+{const b=document.getElementById('snd'),KEY='imagine-sound',save=v=>{try{v?sessionStorage.setItem(KEY,'1'):sessionStorage.removeItem(KEY)}catch{}};let want=false,was=false;try{want=!!sessionStorage.getItem(KEY)}catch{}
+const say=()=>{const top=scrollY<innerHeight*.35;b.classList.toggle('first',top);const l=Score.heard?'Mute':Score.on||want?'Tap for sound':top?'Play with sound':'Sound';if(b.textContent!==l)b.textContent=l};Score.tell=say;
+// the tap itself may wake it, so decide what the button means before that happens
+b.addEventListener('pointerdown',()=>{was=Score.on&&!Score.heard});b.addEventListener('click',()=>{if(was&&Score.on){was=false;Score.wake()}else{Score.toggle();want=false;save(Score.on)}say()});addEventListener('scroll',say,{passive:true});say();b.hidden=false;
+for(const e of['pointerup','touchend','click'])addEventListener(e,v=>{if(want&&!Score.on&&v.type==='click'&&!b.contains(v.target)){want=false;Score.toggle()}else Score.wake();say()},{passive:true});
+document.addEventListener('visibilitychange',()=>Score.hide());addEventListener('pageshow',e=>{if(e.persisted)Score.hide()})}
