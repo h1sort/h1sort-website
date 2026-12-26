@@ -38,3 +38,4 @@ cd scripts/imagine/engine
 blood test .
 blood build . --emit cdylib --target wasm32-unknown-unknown -o ../engine.wasm
 ```
+- The 722 papers are 722 threads (`papers`): they leave the last ring of the well, fold like cloth and become the trunk of the lungs. Light runs down them in the shader (`hd` at -2).
