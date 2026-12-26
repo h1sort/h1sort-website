@@ -5,7 +5,7 @@ white surface down to black. The cursor from the first screen never scrolls away
 
 - `page.html`: the page (WebGL, no libraries). Words, scenes and sources all live here.
 - `score.js`: the music, made live with Web Audio (no recordings), pasted into the page by `build.mjs`.
-- `card.html`: the share image for X and others; render it at 1200 x 630 to `public/imagine/card.jpg`.
+- `thumb.html`: the share image for X and others; render it at 1200 x 630 to `public/imagine/share.jpg` (`?w=1200&h=630`). `card.html` made the earlier one, `card.jpg`.
 - `post.html`: a vertical picture to attach to posts; render it at 1200 x 1500. Not used by the site.
 - `engine/`: the swarm physics, in [Blood](https://blood-lang.org) 0.0.22, with its test.
 - `engine.wasm`: the engine, compiled and committed, so the site build and CI never need Blood.
@@ -28,7 +28,7 @@ How `page.html` is laid out:
   one pluck per year in the well, a hum and then a cluster in the white room, and silence when the cursor stops blinking.
   It starts from the button and pauses when the tab is hidden. Phones may not give the sound back, so after a return the
   page watches the audio clock and rebuilds everything on the next tap if it is stuck. The choice lasts for the session.
-- X caches a page's card. `og.jpg` is a copy of `card.jpg` kept for links shared before it was renamed: don't delete it. After changing the share image, give the file a new name and update the meta tags.
+- X caches a page's card. `og.jpg` and `card.jpg` are kept for links shared before it was renamed: don't delete it. After changing the share image, give the file a new name and update the meta tags.
 - Under reduced motion nothing drifts or blinks. Without WebGL the words show as plain text.
 
 Every number needs a line in the sources panel in the footer. To rebuild the engine:
