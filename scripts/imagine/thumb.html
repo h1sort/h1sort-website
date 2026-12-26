@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><!-- the picture people see before they click. ?w=&h= sets the size -->
+<style>@font-face{font-family:Jost;src:url(../../public/imagine/fonts/jost-latin-wght-normal.woff2);font-weight:100 900}body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas><script>
+const q=new URLSearchParams(location.search),W=+q.get('w')||1600,H=+q.get('h')||900,c=document.getElementById('c'),g=c.getContext('2d');c.width=W;c.height=H;
+let s=7;const R=()=>(s=(s*16807)%2147483647)/2147483647,dot=(x,y,r,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+document.fonts.load('700 100px Jost').then(()=>{
+ const u=H/900,sea=H*.53,fs=W*.108,lh=fs*1.02,L=['How can I','help you today?'];
+ let b=g.createLinearGradient(0,0,0,sea);b.addColorStop(0,'#f6f5f1');b.addColorStop(1,'#e9e8e2');g.fillStyle=b;g.fillRect(0,0,W,sea);
+ b=g.createLinearGradient(0,sea,0,H);b.addColorStop(0,'#17191a');b.addColorStop(.25,'#070707');b.addColorStop(1,'#000');g.fillStyle=b;g.fillRect(0,sea,W,H);
+ g.font=`700 ${fs}px Jost`;g.textBaseline='alphabetic';const w=g.measureText(L[1]).width,cw=fs*.40,ch=fs*.80,x0=(W-w-fs*.16-cw)/2,y1=sea-fs*.34;
+ // what it is attached to
+ const bx=x0+w+fs*.16,cx=bx+cw/2,far=W*.64,fw=W*.80,dep=H*1.02-sea;
+ const glow=g.createRadialGradient(far,H,0,far,H,W*.62);glow.addColorStop(0,'rgba(255,20,10,.22)');glow.addColorStop(1,'rgba(255,20,10,0)');g.fillStyle=glow;g.fillRect(0,sea,W,H-sea);
+ for(let i=0;i<40000;i++){const v=Math.pow(R(),.62),k=v,ww=cw+(fw-cw)*k,mid=cx+(far-cx)*k,e=0,x=mid+(R()-.5)*ww+e,y=sea+v*dep,l=.45+.55*R();dot(x,y,(.8+R()*.8+v*2.3*R()+v*.7)*u,`rgba(${205+50*l|0},${16+26*l|0},${12+18*l|0},${.35+.6*l})`)}
+ // the surface, in dots
+ for(let r=0;r<9;r++){const y=sea-2*u-r*r*.55*u-r*2.2*u,a=.55-r*.055;for(let x=(r%2)*4;x<W;x+=(9+r*.4)*u)dot(x,y,1.25*u,`rgba(20,22,22,${a})`)}
+ g.fillStyle='#111';L.forEach((t,i)=>{g.fillStyle='#eeede8';g.fillStyle='#111';g.fillText(t,x0,y1-(1-i)*lh)});
+ // the caret
+ g.fillStyle='#e0140c';const ct=y1-ch*.9,cg=sea-ct;g.fillRect(bx+2,ct+2,cw-4,cg);for(let i=0;i<3400;i++)dot(bx+R()*cw,ct+R()*(cg+3),(1+R()*1.1)*u,R()<.5?'#ff2a1c':'#c90d07');
+ document.title='ok'})
+</script>
