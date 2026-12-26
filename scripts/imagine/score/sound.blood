@@ -1,0 +1,191 @@
+namespace score
+
+// The instrument. Nothing here is a recording and nothing asks the browser for a note:
+// every sample, 48,000 a second in each ear, is worked out below.
+
+pub const BLOCK: u64 = 128
+pub const VOICES: u64 = 72
+
+pub const SINE: u32 = 0
+pub const TRI: u32 = 1
+pub const SAW: u32 = 2
+pub const NOISE: u32 = 3
+
+/// Layers a voice can belong to. Each has its own volume, set by where you are.
+pub const DIRECT: u32 = 0
+pub const BOX: u32 = 1
+pub const TICK: u32 = 2
+pub const DREAD: u32 = 3
+pub const PINGS: u32 = 4
+/// No echo at all: right at your ear.
+pub const CLOSE: u32 = 5
+pub const BUSES: u64 = 6
+
+/// One sound: a source, a filter and a shape over time. Every event in the piece is made of these.
+@repr(C) @derive(Copy)
+pub struct Voice {
+    live: u32 = 0
+    src: u32 = 0
+    /// 0 no filter, 1 low pass, 2 band pass
+    filt: u32 = 0
+    bus: u32 = 0
+    /// 0 dies away, 1 straight up and down, 2 climbs and is cut off
+    shape: u32 = 0
+    /// samples until it starts
+    wait: f32 = 0.0
+    age: f32 = 0.0
+    rise: f32 = 1.0
+    len: f32 = 1.0
+    amp: f32 = 0.0
+    env: f32 = 1.0
+    fade: f32 = 1.0
+    ph: f32 = 0.0
+    inc: f32 = 0.0
+    bend: f32 = 1.0
+    bend_for: f32 = 0.0
+    cut0: f32 = 1000.0
+    cut1: f32 = 1000.0
+    cut2: f32 = 1000.0
+    k: f32 = 1.0
+    z1: f32 = 0.0
+    z2: f32 = 0.0
+    l: f32 = 1.0
+    r: f32 = 1.0
+}
+
+/// A random number from 0 to 1.
+pub fn chance(mut seed: u32) -> f32 {
+    seed ^= seed << 13
+    seed ^= seed >> 17
+    seed ^= seed << 5
+    (seed >> 8).to_f32() * 0.000000059604645
+}
+
+@inline pub fn wave(src: u32, p: f32, inc: f32) -> f32 {
+    if src == SINE {
+        let x = p * 2.0 - 1.0
+        let s = -4.0 * x * (1.0 - std.f32.abs(x))
+        s + 0.225 * (s * std.f32.abs(s) - s)
+    } else if src == TRI {
+        1.0 - 4.0 * std.f32.abs(p - 0.5)
+    } else {
+        // the jump in a saw is rounded off, or it would whistle
+        let y = 2.0 * p - 1.0
+        if p < inc { let t = p / inc; y - (t + t - t * t - 1.0) }
+        else if p > 1.0 - inc { let t = (p - 1.0) / inc; y - (t * t + t + t + 1.0) }
+        else { y }
+    }
+}
+
+/// Finds a free voice, or takes the one closest to its end.
+pub fn start(mut vs: [Voice], v: Voice) {
+    let best: u64 = 0
+    let left: f32 = 1.0e12
+    for i in 0..vs.len() {
+        if vs[i].live == 0 { best = i; break }
+        let e = vs[i].wait + vs[i].len - vs[i].age
+        if e < left { left = e; best = i }
+    }
+    vs[best] = Voice { live: 1, ..v }
+}
+
+/// Adds one block of a voice to its layer. `mix` holds left then right for each layer.
+pub fn render(mut v: Voice, mut mix: [f32], mut seed: u32, sr: f32) {
+    if v.wait >= 128.0 { v.wait -= 128.0; return }
+    let from = v.wait.to_u64()
+    v.wait = 0.0
+    let at = v.bus.to_u64() * BLOCK * 2
+    if at + BLOCK * 2 > mix.len() { return }
+    let g: f32 = 0.0
+    let a1: f32 = 0.0
+    if v.filt != 0 {
+        let u = if v.age < v.rise { v.age / v.rise } else { (v.age - v.rise) / std.f32.max(1.0, v.len - v.rise) }
+        let f = if v.age < v.rise { v.cut0 + (v.cut1 - v.cut0) * u } else { v.cut1 + (v.cut2 - v.cut1) * u }
+        g = std.f32.tan(3.14159265 * std.f32.min(f, sr * 0.45) / sr)
+        a1 = 1.0 / (1.0 + g * (g + v.k))
+    }
+    let cliff = v.len - sr * 0.03
+    for i in from..BLOCK {
+        if v.age >= v.len { v.live = 0; return }
+        let s: f32 = 0.0
+        if v.src == NOISE { s = chance(mut seed) * 2.0 - 1.0 }
+        else {
+            s = wave(v.src, v.ph, v.inc)
+            v.ph += v.inc
+            if v.ph >= 1.0 { v.ph -= 1.0 }
+            if v.age < v.bend_for { v.inc *= v.bend }
+        }
+        if v.filt != 0 {
+            let b = a1 * (v.z1 + g * (s - v.z2))
+            let c = v.z2 + g * b
+            v.z1 = 2.0 * b - v.z1
+            v.z2 = 2.0 * c - v.z2
+            s = if v.filt == 1 { c } else { b * v.k }
+        }
+        let e: f32 = 0.0
+        if v.shape == 2 {
+            let u = v.age / v.len
+            e = u * u * u
+            if v.age > cliff { e *= (v.len - v.age) / (v.len - cliff) }
+        } else if v.age < v.rise { e = v.age / v.rise }
+        else if v.shape == 1 { e = (v.len - v.age) / (v.len - v.rise) }
+        else { e = v.env; v.env *= v.fade }
+        s *= e * v.amp
+        mix[at + i] += s * v.l
+        mix[at + BLOCK + i] += s * v.r
+        v.age += 1.0
+    }
+}
+
+// ---------- the echo: eight delays that feed each other, for a room about four seconds deep
+
+const LINES: [u64; 8] = [1687, 1951, 2221, 2593, 2887, 3271, 3673, 4177]
+const SMEAR: [u64; 4] = [142, 107, 379, 277]
+/// how many samples of memory the echo needs
+pub const ROOM: u64 = 40000
+
+@repr(C) @derive(Copy)
+pub struct Echo { pos: u32 = 0, damp: [f32; 8] }
+
+pub fn echo(mut e: Echo, mut mem: [f32], mut wet: [f32], sr: f32) {
+    if mem.len() < ROOM || wet.len() < BLOCK * 2 { return }
+    let scale = sr / 48000.0
+    let keep: [f32; 8] = [0.0; 8]
+    let size: [u64; 8] = [1; 8]
+    for j in 0..8 {
+        // never longer than its slot, whatever rate the sound card runs at
+        size[j] = std.f32.min(LINES[j].to_f32() * scale, 4300.0).to_u64()
+        keep[j] = std.f32.exp2(-9.966 * size[j].to_f32() / (sr * 3.6))
+    }
+    for i in 0..BLOCK {
+        let x = (wet[i] + wet[BLOCK + i]) * 0.5
+        let side = (wet[i] - wet[BLOCK + i]) * 0.5
+        let base: u64 = 34400
+        for j in 0..4 {
+            let n = SMEAR[j]
+            let at = base + (e.pos.to_u64() % n)
+            let d = mem[at]
+            let y = d - 0.62 * x
+            mem[at] = x + 0.62 * y
+            x = y
+            base += n
+        }
+        let o: [f32; 8] = [0.0; 8]
+        let sum: f32 = 0.0
+        for j in 0..8 {
+            let d = mem[j * 4300 + (e.pos.to_u64() % size[j])]
+            let q = e.damp[j] + (d - e.damp[j]) * 0.52
+            e.damp[j] = q
+            o[j] = q * keep[j]
+            sum += o[j]
+        }
+        sum *= 0.25
+        for j in 0..8 {
+            let s = if j % 2 == 0 { side } else { -side }
+            mem[j * 4300 + (e.pos.to_u64() % size[j])] = o[j] - sum + x + s
+        }
+        wet[i] = (o[0] + o[2] - o[4] + o[6]) * 0.36
+        wet[BLOCK + i] = (o[1] - o[3] + o[5] + o[7]) * 0.36
+        e.pos += 1
+    }
+}
