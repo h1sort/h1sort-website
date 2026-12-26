@@ -30,6 +30,6 @@ hide(){if(!on||!ac)return;if(document.hidden)ac.suspend?.()?.catch?.(()=>{});els
 {const b=document.getElementById('snd'),KEY='imagine-sound',save=v=>{try{v?sessionStorage.setItem(KEY,'1'):sessionStorage.removeItem(KEY)}catch{}};let want=false,was=false;try{want=!!sessionStorage.getItem(KEY)}catch{}
 const say=()=>{const top=scrollY<innerHeight*.35;b.classList.toggle('first',top);const l=Score.heard?'Mute':Score.on||want?'Tap for sound':top?'Play with sound':'Sound';if(b.textContent!==l)b.textContent=l};Score.tell=say;
 // the tap itself may wake it, so decide what the button means before that happens
-b.addEventListener('pointerdown',()=>{was=Score.on&&!Score.heard});b.addEventListener('click',()=>{if(was&&Score.on){was=false;Score.wake()}else{Score.toggle();want=false;save(Score.on)}say()});addEventListener('scroll',say,{passive:true});say();b.hidden=false;
+b.addEventListener('pointerdown',()=>{was=Score.on&&!Score.heard});b.addEventListener('click',()=>{if(was&&Score.on){was=false;Score.wake()}else{Score.toggle();want=false;save(Score.on)}say()});addEventListener('scroll',say,{passive:true});say();b.hidden=!self.WebAssembly;
 for(const e of['pointerup','touchend','click'])addEventListener(e,v=>{if(want&&!Score.on&&v.type==='click'&&!b.contains(v.target)){want=false;Score.toggle()}else Score.wake();say()},{passive:true});
 document.addEventListener('visibilitychange',()=>Score.hide());addEventListener('pageshow',e=>{if(e.persisted)Score.hide()})}

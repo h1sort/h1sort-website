@@ -1,0 +1,341 @@
+namespace world
+
+// The scenes, top to bottom. Every dot in the story is placed here.
+
+/// The white surface you start on.
+priv fn sea(mut w: World, mut dots: [Dot], p: Map) {
+    let zz = -0.42 * p.d
+    let gx = std.f32.max(17.0, p.w / 22.0)
+    while zz < 13.0 * p.d {
+        let f = p.d / (p.d + zz)
+        let n = std.f32.ceil(p.w * 0.56 / f / gx).to_i32()
+        if n > 150 { break }
+        for i in -n..n + 1 { put(mut w, mut dots, (i.to_f32() + 0.5) * gx, p.sea, zz, 0.0, 2.5 + zz / p.d * 1.5, 0.9) }
+        zz += gx * std.f32.max(1.0, zz / p.d * 0.9 + 1.0)
+    }
+}
+
+/// Light caught just below it.
+priv fn motes(mut w: World, mut dots: [Dot], p: Map) {
+    for _ in 0..1500 {
+        let z = luck(mut w) * p.d * 1.6
+        let u = luck(mut w)
+        let x = (luck(mut w) * 2.0 - 1.0) * p.w * 0.6 * (1.0 + z / p.d)
+        let size = 1.0 + luck(mut w) * 2.4
+        let light = 0.5 * luck(mut w) + 0.1
+        put(mut w, mut dots, x, p.sea + u * u * p.h * 1.7, z, 0.0, size, light)
+    }
+}
+
+/// How long an AI can work alone. One pixel is one minute, measured along the bend.
+priv fn line(mut w: World, mut dots: [Dot], mut table: [f32], p: Map) {
+    let starts: [f32; 4] = [p.s1, p.s2, p.s3, p.s4]
+    let minutes: [f32; 4] = [54.0, 720.0, 1620.0, 12000.0]
+    let at: u64 = 0
+    for k in 0..4 {
+        let n = minutes[k].to_f64()
+        let len = (minutes[k] / 6.0).to_u64() + 2
+        let v: f64 = 0.0
+        let yy = starts[k].to_f64()
+        let mark: u64 = 0
+        let hour: f64 = 0.0
+        while v <= n {
+            let y = yy.to_f32()
+            let x = if k == 3 { bend(p, y) } else { 0.0 }
+            let tilt = if k == 3 { bend(p, y + 1.0) - x } else { 0.0 }
+            let m = std.f32.sqrt(1.0 + tilt * tilt)
+            while mark.to_f64() * 6.0 <= v && mark.to_f64() * 6.0 <= n {
+                if at + mark < table.len() { table[at + mark] = y }
+                mark += 1
+            }
+            put(mut w, mut dots, x - 0.6, y, 0.0, 1.0, 2.1, 0.95)
+            put(mut w, mut dots, x + 0.6, y, 0.0, 1.0, 2.1, 0.95)
+            if v.to_u64() % 8 == 0 { put(mut w, mut dots, x, y, 0.0, 11.0, 30.0, 0.026) }
+            if v >= hour {
+                let day = hour.to_u64() % 1440 == 0
+                let side = if k == 3 { ease(0.0, p.lx * 0.6, x) } else { 0.0 }
+                let j: f32 = 0.0
+                while j < (if day { 20.0 } else { 7.0 }) {
+                    let a: f32 = if day { 0.9 } else { 0.6 }
+                    put(mut w, mut dots, x - 6.0 - j, y, 0.0, 1.0, 1.7, a)
+                    if side < 0.5 { put(mut w, mut dots, x + 6.0 + j, y, 0.0, 1.0, 1.7, a) }
+                    j += 1.1
+                }
+                hour += 60.0
+            }
+            v += 1.1
+            yy += 1.1 / m.to_f64()
+        }
+        let end = yy.to_f32()
+        for i in mark..len { if at + i < table.len() { table[at + i] = end } }
+        w.stretch[k] = Stretch { from: starts[k], to: end, minutes: minutes[k], at: at.to_u32(), len: len.to_u32() }
+        at += len
+    }
+}
+
+/// The Riemann hypothesis: one ring, one year.
+priv fn well(mut w: World, mut dots: [Dot], p: Map, rr: f32) {
+    let n: f32 = if p.w < 700.0 { 170.0 } else { 230.0 }
+    for k in 0..167 {
+        let yy = p.w0 + k.to_f32() * p.py
+        let ten = k % 10 == 1
+        let j: f32 = if ten { 2.6 } else { 1.2 }
+        for _ in 0..(if ten { n * 1.5 } else { n }).to_u64() {
+            let (s, c) = std.f32.sin_cos(luck(mut w) * TURN)
+            let r1 = rr + (luck(mut w) - 0.5) * j
+            let r2 = rr + (luck(mut w) - 0.5) * j
+            let y = yy + (luck(mut w) - 0.5) * j
+            if ten { put(mut w, mut dots, c * r1, y, s * r2, 1.0, 1.9, 0.95) } else { put(mut w, mut dots, c * r1, y, s * r2, 0.0, 1.45, 0.62) }
+        }
+    }
+}
+
+/// The year it was proved.
+priv fn solved(mut w: World, mut dots: [Dot], p: Map, rr: f32) {
+    for _ in 0..9000 {
+        let (s, c) = std.f32.sin_cos(luck(mut w) * TURN)
+        let u = luck(mut w)
+        let o = u * u * u * rr * 0.9
+        let y = p.w1 + (luck(mut w) - 0.5) * (5.0 + o * 0.12)
+        put(mut w, mut dots, c * (rr + o), y, s * (rr + o), 1.0, 1.8, 0.95)
+    }
+    for i in 0..34 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() / 34.0 * TURN)
+        put(mut w, mut dots, c * rr, p.w1, s * rr, 11.0, 150.0, 0.075)
+    }
+}
+
+/// 722 papers, one thread each. They leave the ring of the well as a veil, fold, and are drawn
+/// down into the trunk below, turning gold on the way.
+priv fn papers(mut w: World, mut dots: [Dot], p: Map, rr: f32) {
+    let y0 = p.w1 + 0.1 * p.h
+    let long = p.tr + 0.09 * p.h - y0
+    // on a very tall screen the threads are longer, so their dots stand further apart
+    let gap = std.f32.max(if p.w < 700.0 { 15.0 } else { 13.0 }, long / 290.0) / long
+    for k in 0..722 {
+        let a0 = k.to_f32() / 722.0 * TURN
+        let u = luck(mut w)
+        let s0 = u * u * 0.22
+        let o = 0.35 + luck(mut w) * 0.6
+        let r2 = 3.0 + luck(mut w) * 8.0
+        let v1 = 1.0 - std.f32.pow(luck(mut w), 1.6) * 0.13
+        let v = s0 + luck(mut w) * gap
+        while v < v1 {
+            let draw = ease(0.5, 0.97, v)
+            let open = ease(0.0, 0.35, v)
+            let (s, c) = std.f32.sin_cos(a0 + v * 1.1 + draw * 1.5)
+            let fold = 1.0 + open * (1.0 - draw) * (0.3 * std.f32.sin(a0 * 5.0 + v * 7.0) + 0.14 * std.f32.sin(a0 * 13.0 - v * 11.0))
+            let r = blend(rr * fold * (1.0 + 0.25 * open), r2, draw)
+            let gold: f32 = if luck(mut w) < ease(0.8, 0.97, v) { 2.0 } else { 1.0 }
+            let light = o * std.f32.min(1.0, (v - s0) * 9.0) * blend(1.0, 0.5, draw) * blend(1.0, 0.5, ease(0.86, 1.0, v))
+            put(mut w, mut dots, c * r, y0 + v * long, s * r + p.d * 0.28 * draw, gold, 1.5, light)
+            v += gap * (0.6 + luck(mut w) * 0.8)
+        }
+    }
+}
+
+@derive(Copy)
+priv struct Twig { x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, long: f32, thick: f32, age: u32 }
+
+/// Lungs: every branch splits in two, ten times.
+priv fn grow(mut w: World, mut dots: [Dot], t: Twig) {
+    let g = t.age.to_f32()
+    let n = std.f32.max(5.0, std.f32.floor(t.long * t.thick * 0.62)).to_u64()
+    for _ in 0..n {
+        let v = luck(mut w)
+        let (bx, by, bz) = ball(mut w)
+        let bow = std.f32.sin(v * 3.1) * t.long * 0.05
+        put(mut w, mut dots, t.x + t.dx * t.long * v + bx * t.thick + bow, t.y + t.dy * t.long * v + by * t.thick, t.z + t.dz * t.long * v + bz * t.thick,
+            2.0, if t.age < 3 { 1.8 } else { 1.5 }, 0.42 + 0.4 * (g / 9.0))
+    }
+    let x = t.x + t.dx * t.long
+    let y = t.y + t.dy * t.long
+    let z = t.z + t.dz * t.long
+    if t.age > 8 {
+        for _ in 0..7 { let (bx, by, bz) = ball(mut w); put(mut w, mut dots, x + bx * 7.0, y + by * 7.0, z + bz * 7.0, 2.0, 1.7, 0.85) }
+        return
+    }
+    let part = if t.age == 0 { 0.62 } else { 0.5 + luck(mut w) * 0.28 }
+    let (ps, pc) = std.f32.sin_cos(luck(mut w) * TURN)
+    for i in 0..2 {
+        let s: f32 = if i == 0 { -part } else { part }
+        let a = t.dx + s * (if t.age == 0 { 1.0 } else { pc })
+        let b = t.dy * (if t.age > 4 { 0.55 } else { 0.9 }) + (if t.age > 3 { (luck(mut w) - 0.5) * 0.5 } else { 0.0 })
+        let c = t.dz + s * (if t.age == 0 { 0.12 } else { ps })
+        let m = std.f32.sqrt(a * a + b * b + c * c)
+        let long = t.long * (0.72 + luck(mut w) * 0.1)
+        grow(mut w, mut dots, Twig { x, y, z, dx: a / m, dy: b / m, dz: c / m, long, thick: t.thick * 0.72, age: t.age + 1 })
+    }
+}
+
+/// The white room: twelve edges, and no door.
+priv fn edge(mut w: World, mut dots: [Dot], p: Map, a: (f32, f32, f32), b: (f32, f32, f32), n: u64) {
+    for i in 0..n + 1 {
+        let u = i.to_f32() / n.to_f32()
+        let t = u * std.f32.sqrt(u)
+        let z = blend(a.2, b.2, t)
+        put(mut w, mut dots, blend(a.0, b.0, t), blend(a.1, b.1, t), z, 0.0, 1.9 + z / p.d * 1.2, 0.85)
+    }
+}
+priv fn hall(mut w: World, mut dots: [Dot], p: Map) {
+    let cy = p.h0 + 1.25 * p.h
+    let a = p.w * 0.5
+    let b = p.h * 0.62
+    let z0 = -0.3 * p.d
+    let z1 = p.d * 2.6
+    let two: [f32; 2] = [-1.0, 1.0]
+    for i in 0..2 {
+        let e = two[i]
+        for j in 0..2 { edge(mut w, mut dots, p, (e * a, cy + two[j] * b, z0), (e * a, cy + two[j] * b, z1), 420) }
+        edge(mut w, mut dots, p, (-a, cy + e * b, z1), (a, cy + e * b, z1), 170)
+        edge(mut w, mut dots, p, (e * a, cy - b, z1), (e * a, cy + b, z1), 260)
+    }
+}
+
+/// 1,200 sealed rooms. After the way out is found, most of them come open.
+priv fn rooms(mut w: World, mut dots: [Dot], mut cells: [Cell], p: Map) {
+    let hh = p.h1 - p.hs
+    let out = (p.br - p.hs) / hh
+    for k in 0..CELL_COUNT {
+        let r = (k / 24).to_f32()
+        let c = (k % 6).to_f32()
+        let l = (k % 24) / 6
+        let odd: f32 = if l % 2 == 1 { 1.0 } else { 0.0 }
+        let z = l.to_f32() * p.d * 0.34 + 20.0
+        let f = 1.0 + z / p.d
+        let q = Cell { x: ((c + 0.5) / 6.0 - 0.5) * p.w * 1.12 * f + odd * p.w * 0.09 * f, y: p.hs + (r + 0.5 + odd * 0.5) / 50.0 * hh * 0.94, z, luck: luck(mut w) }
+        if k < cells.len() { cells[k] = q }
+        let open = (q.y - p.hs) / hh > out + 0.04 && q.luck < 0.8745
+        let count: u64 = if open { 5 } else { 24 }
+        for _ in 0..count {
+            let (bx, by, bz) = ball(mut w)
+            put(mut w, mut dots, q.x + bx * 10.0, q.y + by * 10.0, q.z + bz * 10.0, 1.0, 2.1, if open { 0.35 } else { 1.0 })
+        }
+    }
+}
+
+/// The company they broke into.
+priv fn house(mut w: World, mut dots: [Dot]) {
+    let t = w.target
+    let (s, c) = std.f32.sin_cos(0.6)
+    for _ in 0..2600 {
+        let b: [f32; 3] = [luck(mut w) - 0.5, luck(mut w) - 0.5, luck(mut w) - 0.5]
+        let side: f32 = if luck(mut w) < 0.5 { -0.5 } else { 0.5 }
+        b[(luck(mut w) * 2.99).to_u64()] = side
+        let x = b[0] * 88.0
+        let z = b[2] * 88.0
+        put(mut w, mut dots, t.x + x * c - z * s, t.y + b[1] * 88.0, t.z + x * s + z * c, 2.0, 1.7, 0.8)
+    }
+    put(mut w, mut dots, t.x, t.y, t.z, 12.0, 190.0, 0.16)
+}
+
+/// Warm lights are people at work, white ones are agents, in true proportion.
+priv fn lights(mut w: World, mut dots: [Dot], p: Map) {
+    let n: u64 = if p.w < 700.0 { 2300 } else { 4200 }
+    let long = p.l1 - p.l0
+    let owed: f32 = 0.0
+    for i in 0..n {
+        let y = p.l0 + (i.to_f32() + luck(mut w)) / n.to_f32() * long
+        let z = luck(mut w) * p.d * 1.5
+        let s = if y < p.ya { 1.0 / 126.0 }
+            else if y < p.yb { 1.0 / blend(126.0, 45.0, ease(p.ya + 0.3 * p.h, p.yb, y)) }
+            else if y < p.yc - p.h * 0.4 { 1.0 / 45.0 }
+            else { blend(1.0 / 45.0, 0.38, ease(p.yc - 0.4 * p.h, p.yc, y)) }
+        owed += if s < 0.1 { s / (1.0 + s) } else { s }
+        let agent = owed >= 1.0
+        if agent { owed -= 1.0 }
+        let x = (luck(mut w) * 2.0 - 1.0) * p.w * 0.56 * (1.0 + z / p.d)
+        let size = 2.4 + luck(mut w) * 1.4
+        if agent {
+            put(mut w, mut dots, x, y, z, 1.0, size * 1.25, 1.0)
+            put(mut w, mut dots, x, y, z, 11.0, 34.0, 0.26)
+        } else {
+            put(mut w, mut dots, x, y, z, 2.0, size, 0.8)
+            put(mut w, mut dots, x, y, z, 12.0, 22.0, 0.1)
+        }
+    }
+}
+
+/// Dust, all the way down; some of it floats in front of the words.
+priv fn dust(mut w: World, mut dots: [Dot], p: Map) {
+    let a = p.sea + 0.2 * p.h
+    for _ in 0..((p.e1 - a) / p.h * 62.0).to_u64() {
+        let near = luck(mut w) < 0.17
+        let z = if near { -p.d * (0.3 + luck(mut w) * 0.32) } else { luck(mut w) * p.d * 2.0 }
+        let x = (luck(mut w) * 2.0 - 1.0) * p.w * 0.6 * (1.0 + z / p.d)
+        let y = blend(a, p.e1, luck(mut w))
+        let size = if near { 3.0 + luck(mut w) * 3.0 } else { 1.2 + luck(mut w) * 1.3 }
+        put(mut w, mut dots, x, y, z, 0.0, size, if near { 0.5 } else { 0.4 })
+    }
+}
+
+/// Where the cursor is, how big and how strong, at each depth. It never scrolls away.
+priv fn cursor(mut w: World, p: Map) {
+    let h = p.h
+    let m = h * -0.2
+    let e = p.fin + p.fin_h / 2.0
+    let big = std.f32.min(p.w * 0.74, h * 0.66)
+    w.keys = [
+        [h / 2.0, p.cx, p.cy, p.cw, p.ch, 0.95], [1.05 * h, p.cx, p.cy, p.cw, p.ch, 0.95],
+        [p.sea - 0.75 * h, 0.0, -11.0, 9.0, 20.0, 0.9], [p.sea, 0.0, -11.0, 8.0, 18.0, 0.7],
+        [p.c1, 0.0, m, 7.0, 16.0, 0.3], [p.w1 - h, 0.0, m, 9.0, 20.0, 0.24], [p.tr, 0.0, m, 11.0, 25.0, 0.27],
+        [p.h0 - 0.3 * h, 0.0, m, 14.0, 31.0, 0.34], [p.h0 + 0.2 * h, 0.0, m, 14.0, 31.0, 0.95],
+        [p.hx - 0.3 * h, 0.0, m, 20.0, 44.0, 0.95], [p.hx + 0.3 * h, 0.0, m, 20.0, 44.0, 0.32],
+        [p.l0, 0.0, m, 24.0, 53.0, 0.34], [p.l1, 0.0, m * 0.9, 36.0, 80.0, 0.42],
+        [p.e0 + 0.5 * h, 0.0, m * 0.8, 62.0, 136.0, 0.7], [p.e1, 0.0, m * 0.3, std.f32.min(p.w * 0.3, 210.0), h * 0.36, 0.6],
+        [e - 0.55 * h, 0.0, 0.0, big, h * 0.8, 0.5], [1.0e7, 0.0, 0.0, big, h * 0.8, 0.5],
+    ]
+}
+
+/// Builds the whole story and answers how many dots it took.
+@export("world_build")
+pub fn build(mut world: [World], map: [Map], mut dots: [Dot], mut spare: [Dot], mut table: [f32], mut cells: [Cell], mut seeds: [f32], seed: u32) -> u32 {
+    if world.len() < 1 || map.len() < 1 { return 0 }
+    let p = map[0]
+    let w = world[0]
+    let fresh = w.seed == 0
+    if fresh { w.seed = seed | 1; for i in 0..seeds.len() { seeds[i] = luck(mut w) } }
+    w.dots = 0
+    w.mode = 0
+    let few = std.f32.min(p.w * 0.455, 330.0)
+    let a = w.dots
+    sea(mut w, mut dots, p)
+    close(mut w, mut dots, mut spare, SEA, a, 0.0, 0.12, 14.0)
+    a = w.dots
+    motes(mut w, mut dots, p)
+    close(mut w, mut dots, mut spare, MOTES, a, 10.0, 0.55, 6.0)
+    a = w.dots
+    line(mut w, mut dots, mut table, p)
+    close(mut w, mut dots, mut spare, LINE, a, 0.0, 0.55, 6.0)
+    a = w.dots
+    well(mut w, mut dots, p, few)
+    close(mut w, mut dots, mut spare, WELL, a, 0.5, 1.2, 6.0)
+    a = w.dots
+    solved(mut w, mut dots, p, few)
+    close(mut w, mut dots, mut spare, SOLVED, a, 1.6, 0.7, 6.0)
+    a = w.dots
+    papers(mut w, mut dots, p, few)
+    close(mut w, mut dots, mut spare, PAPERS, a, 1.2, 0.8, 6.0)
+    a = w.dots
+    grow(mut w, mut dots, Twig { x: 0.0, y: p.tr + 0.05 * p.h, z: p.d * 0.28, dx: 0.0, dy: 1.0, dz: 0.0, long: p.h * 0.44, thick: 10.0, age: 0 })
+    close(mut w, mut dots, mut spare, LUNGS, a, 3.2, 0.6, 6.0)
+    a = w.dots
+    hall(mut w, mut dots, p)
+    close(mut w, mut dots, mut spare, HALL, a, 0.0, 0.12, 9.0)
+    w.target = Cell { x: 0.0, y: p.h1 + 0.08 * p.h, z: p.d * 0.2, luck: 0.0 }
+    a = w.dots
+    rooms(mut w, mut dots, mut cells, p)
+    close(mut w, mut dots, mut spare, CELLS, a, 0.4, 0.6, 6.0)
+    a = w.dots
+    house(mut w, mut dots)
+    close(mut w, mut dots, mut spare, HOUSE, a, 0.4, 0.55, 6.0)
+    a = w.dots
+    lights(mut w, mut dots, p)
+    close(mut w, mut dots, mut spare, LIGHTS, a, 4.0, 0.55, 6.0)
+    a = w.dots
+    dust(mut w, mut dots, p)
+    close(mut w, mut dots, mut spare, DUST, a, 12.0, 0.4, 6.0)
+    cursor(mut w, p)
+    world[0] = w
+    w.dots
+}

@@ -1,0 +1,126 @@
+namespace world
+
+/// Where the words put everything, in pixels. The words are measured in the page; the rest is built around them.
+@repr(C) @derive(Copy)
+pub struct Map {
+    w: f32, h: f32, d: f32
+    sea: f32, c1: f32, c2: f32, s1: f32, s2: f32, s3: f32, s4: f32, b0: f32, b1: f32, lx: f32
+    w0: f32, w1: f32, py: f32, tr: f32, te: f32
+    h0: f32, hs: f32, nt: f32, br: f32, h1: f32, hx: f32
+    l0: f32, l1: f32, ya: f32, yb: f32, yc: f32
+    e0: f32, e1: f32, fin: f32, fin_h: f32
+    // the cursor on the first screen
+    cx: f32, cy: f32, cw: f32, ch: f32
+}
+
+/// One dot, exactly as the graphics chip reads it.
+@repr(C) @derive(Copy)
+pub struct Dot { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0, kind: f32 = 0.0, seed: f32 = 0.0, size: f32 = 0.0, light: f32 = 0.0 }
+
+pub const SEA: u64 = 0
+pub const MOTES: u64 = 1
+pub const LINE: u64 = 2
+pub const WELL: u64 = 3
+pub const SOLVED: u64 = 4
+pub const PAPERS: u64 = 5
+pub const LUNGS: u64 = 6
+pub const HALL: u64 = 7
+pub const CELLS: u64 = 8
+pub const HOUSE: u64 = 9
+pub const LIGHTS: u64 = 10
+pub const DUST: u64 = 11
+pub const LAYERS: u64 = 12
+
+/// A scene: a run of dots, far to near, and how far it reaches.
+@repr(C) @derive(Copy)
+pub struct Layer { from: u32 = 0, count: u32 = 0, back: u32 = 0, lo: f32 = 0.0, hi: f32 = 0.0, wob: f32 = 3.0, fog: f32 = 0.55, reach: f32 = 6.0 }
+
+@repr(C) @derive(Copy)
+pub struct Cell { x: f32, y: f32, z: f32, luck: f32 }
+
+pub const CELL_COUNT: u64 = 1200
+pub const SWARM: u64 = 24000
+pub const CURSOR: u64 = 2200
+pub const TURN: f32 = 6.2831855
+
+/// A stretch of the line: where it starts and ends, how many minutes, and where its table begins.
+@repr(C) @derive(Copy)
+pub struct Stretch { from: f32, to: f32, minutes: f32, at: u32, len: u32 }
+
+/// Everything it remembers.
+@repr(C) @derive(Copy)
+pub struct World {
+    seed: u32, dots: u32, mode: u32, seen: u32
+    base: f32, sway: f32, acc: f32
+    last: f64
+    layers: [Layer; 12]
+    stretch: [Stretch; 4]
+    /// the cursor: depth, x, y, width, height, strength
+    keys: [[f32; 6]; 17]
+    target: Cell
+}
+
+pub fn luck(mut w: World) -> f32 {
+    w.seed ^= w.seed << 13
+    w.seed ^= w.seed >> 17
+    w.seed ^= w.seed << 5
+    (w.seed >> 8).to_f32() * 0.000000059604645
+}
+/// A direction, any direction.
+pub fn ball(mut w: World) -> (f32, f32, f32) {
+    let u = luck(mut w) * 2.0 - 1.0
+    let (s, c) = std.f32.sin_cos(luck(mut w) * TURN)
+    let q = std.f32.sqrt(1.0 - u * u)
+    (q * c, u, q * s)
+}
+@inline pub fn blend(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+@inline pub fn ease(a: f32, b: f32, x: f32) -> f32 { let u = std.f32.clamp((x - a) / (b - a), 0.0, 1.0); u * u * (3.0 - 2.0 * u) }
+/// The line starts in the middle, then moves to the edge.
+pub fn bend(p: Map, y: f32) -> f32 { p.lx * ease(p.b0, p.b1, y) }
+
+@inline pub fn put(mut w: World, mut dots: [Dot], x: f32, y: f32, z: f32, kind: f32, size: f32, light: f32) {
+    let n = w.dots.to_u64()
+    if n >= dots.len() { return }
+    dots[n] = Dot { x, y, z, kind, seed: luck(mut w), size, light }
+    w.dots += 1
+}
+
+const SHELVES: u64 = 2048
+
+/// Closes a scene: sorts its dots from far to near, so near ones land on top, and notes where the glass is.
+pub fn close(mut w: World, mut dots: [Dot], mut spare: [Dot], which: u64, from: u32, wob: f32, fog: f32, reach: f32) {
+    let a = from.to_u64()
+    let b = w.dots.to_u64()
+    if b > dots.len() || a >= b || b - a > spare.len() || which >= LAYERS { return }
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    let near: f32 = 0.0
+    let far: f32 = 0.0
+    for i in a..b {
+        let q = dots[i]
+        lo = std.f32.min(lo, q.y)
+        hi = std.f32.max(hi, q.y)
+        near = std.f32.min(near, q.z)
+        far = std.f32.max(far, q.z)
+    }
+    let shelf: [u32; 2049] = [0; 2049]
+    let half: f32 = 1023.0
+    let up = half / std.f32.max(1.0, far)
+    let down = half / std.f32.max(1.0, -near)
+    // the first half of the shelves is behind the glass, the second in front of it
+    for i in a..b { shelf[slot(dots[i].z, up, down) + 1] += 1 }
+    for i in 0..SHELVES { shelf[i + 1] += shelf[i] }
+    let back = shelf[1024]
+    for i in a..b {
+        let q = dots[i]
+        let s = slot(q.z, up, down)
+        let at = shelf[s].to_u64()
+        shelf[s] += 1
+        if at < spare.len() { spare[at] = q }
+    }
+    for i in a..b { dots[i] = spare[i - a] }
+    w.layers[which] = Layer { from, count: (b - a).to_u32(), back, lo, hi, wob, fog, reach }
+}
+@inline priv fn slot(z: f32, up: f32, down: f32) -> u64 {
+    if z >= 0.0 { 1023 - std.f32.min(1023.0, z * up).to_u64() } else { 1024 + std.f32.min(1023.0, -z * down).to_u64() }
+}

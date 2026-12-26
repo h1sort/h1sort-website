@@ -1,0 +1,1 @@
+Package { name: "world", ffi: Ffi { symbols: ["world_build", "world_frame", "world_homes", "world_weave"] } }
