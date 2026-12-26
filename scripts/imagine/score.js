@@ -38,7 +38,7 @@ function tick(){if(!on||!mk||!mk.fin)return;const c=scrollY+H/2,now=performance.
  to(shepG.gain,cut(env(c,[S-.4*H,0],[S+.2*H,.2],[mk.w0,.2],[mk.w1-.2*H,.3],[mk.w1,.03],[mk.pa,.14],[mk.tr,0],[mk.te,.1],[mk.h0-1,.16],[mk.h0,0],[mk.hx,0],[mk.l1,.1],[mk.e0,.2],[fin,.42])),rk);
  // an endless fall: it drops as you go down, and climbs if you go back up
  shep.forEach((s,i)=>{const p=(((i-c/(H*3.2)-t*.035)%7)+7)%7,f=46*2**p;if(Math.abs(p-s.p)>3)s.o.frequency.setValueAtTime(f,A);else to(s.o.frequency,f,.05);s.p=p;to(s.g.gain,.32*Math.sin(Math.PI*p/7)**2/(1+p*.22),.05)});
- const cr=mk.h0+2.1*H,cl2=env(c,[mk.h0,0],[cr,0],[cr+.5*H,.1],[mk.h1,.85],[mk.hx-1,1],[mk.hx,0],[mk.e0,0],[mk.e1,.22],[fin,1.25]);to(clusG.gain,cut(cl2),rk);to(clusF.frequency,c>mk.hx?mix(420,1300,ss(mk.e1,fin,c)):1100,.3);
+ const cr=mk.nt,cl2=env(c,[mk.h0,0],[cr,0],[cr+.5*H,.1],[mk.h1,.85],[mk.hx-1,1],[mk.hx,0],[mk.e0,0],[mk.e1,.22],[fin,1.25]);to(clusG.gain,cut(cl2),rk);to(clusF.frequency,c>mk.hx?mix(420,1300,ss(mk.e1,fin,c)):1100,.3);
  const low=c>mk.hx?-12:0;for(const v of clus)if(Math.random()<.035)to(v.o.frequency,m(v.b+low+(Math.random()-.5)*1.7),.5);
  const lungs=ss(mk.tr,mk.tr+.7*H,c)*(1-ss(mk.te-.3*H,mk.te+.4*H,c)),br=.5+.5*Math.sin(t*1.1);to(pad.gain,cut(Math.max(env(c,[mk.w1-.9*H,0],[mk.w1-.08*H,.75],[mk.w1+.5*H,.42],[mk.w1+1.3*H,0]),lungs*(.3+.2*br))),.3);
  const paper=ss(mk.pa,mk.pa+.6*H,c)*(1-ss(mk.pb,mk.pb+.4*H,c));to(air.gain,cut(lungs*(.02+.09*br)+paper*(Math.random()<.3?.075:.012)),paper>.1?.03:.25);to(airF.frequency,paper>.1?2600+Math.random()*2600:420+520*br,paper>.1?.03:.3);
