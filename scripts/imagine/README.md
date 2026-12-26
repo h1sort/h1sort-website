@@ -22,7 +22,7 @@ How `page.html` is laid out:
   at its own sentence. After adding text there, check that they still meet on small and large screens.
 - `it` holds the cursor's place, size and strength at each depth. It is fixed to the screen, never to the page.
 - Everything is placed from `scrollY` on every frame. Only the notes in the white room and the final swarm run on physics.
-- The last line is the first line, word for word and in the same place (`mk.rest` is where it lines up). Nothing else may be lit there.
+- The last line is the first line, word for word and at the same size, in front of the giant caret. Nothing else may be lit there.
 - The music follows the depth, not a timeline. Its beat is the cursor's blink, 1,100 ms; `env(c, [depth, level], ...)`
   sets each layer. A greeting for music box that sags as you sink, an endless falling tone that climbs if you scroll up,
   one pluck per year in the well, a hum and then a cluster in the white room, and silence when the cursor stops blinking.
