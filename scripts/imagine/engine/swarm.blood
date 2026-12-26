@@ -1,0 +1,48 @@
+namespace swarm
+
+/// Forces on the crowd this frame. `px, py` is the thumb, `pull` its strength (0 when lifted).
+@derive(Copy)
+pub struct Wind { spring: f32, drag: f32, swirl: f32, gust: f32, px: f32, py: f32, pull: f32, reach: f32 }
+
+/// Moves every dot one frame, four at a time. Positions, speeds and homes are separate
+/// columns, so memory is read straight through and nothing is allocated.
+pub fn step(mut x: [f32], mut y: [f32], mut vx: [f32], mut vy: [f32], hx: [f32], hy: [f32], w: Wind) {
+    let n = x.len()
+    if y.len() != n || vx.len() != n || vy.len() != n || hx.len() != n || hy.len() != n { return }
+    let spring = std.simd.f32x4.splat(w.spring)
+    let drag = std.simd.f32x4.splat(w.drag)
+    let swirl = std.simd.f32x4.splat(w.swirl)
+    let gust = std.simd.f32x4.splat(w.gust)
+    let px = std.simd.f32x4.splat(w.px)
+    let py = std.simd.f32x4.splat(w.py)
+    let pull = std.simd.f32x4.splat(w.pull)
+    let reach = std.simd.f32x4.splat(w.reach)
+    let i: u64 = 0
+    while i + 4 <= n {
+        let ax = std.simd.f32x4.load_slice(x, i)
+        let ay = std.simd.f32x4.load_slice(y, i)
+        let ux = std.simd.f32x4.load_slice(vx, i)
+        let uy = std.simd.f32x4.load_slice(vy, i)
+        let dx = std.simd.f32x4.load_slice(hx, i) - ax
+        let dy = std.simd.f32x4.load_slice(hy, i) - ay
+        let tx = px - ax
+        let ty = py - ay
+        // Falls off with distance squared, so the thumb gathers near dots first.
+        let f = pull / (tx * tx + ty * ty + reach)
+        let nx = (ux + dx * spring + dy * swirl + tx * f + gust) * drag
+        let ny = (uy + dy * spring - dx * swirl + ty * f) * drag
+        std.simd.f32x4.store_slice(nx, mut vx, i)
+        std.simd.f32x4.store_slice(ny, mut vy, i)
+        std.simd.f32x4.store_slice(ax + nx, mut x, i)
+        std.simd.f32x4.store_slice(ay + ny, mut y, i)
+        i += 4
+    }
+}
+
+@export("swarm_step")
+pub fn step_wasm(
+    mut x: [f32], mut y: [f32], mut vx: [f32], mut vy: [f32], hx: [f32], hy: [f32],
+    spring: f32, drag: f32, swirl: f32, gust: f32, px: f32, py: f32, pull: f32, reach: f32,
+) {
+    step(mut x, mut y, mut vx, mut vy, hx, hy, Wind { spring, drag, swirl, gust, px, py, pull, reach })
+}

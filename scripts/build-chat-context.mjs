@@ -32,6 +32,7 @@ const context = `# h1sort.com — site knowledge
 - /teaching/ — courses, classes, workshops and tools
 - /tokenizer/ — interactive tokenizer playground (o200k_base, in the browser)
 - /break-the-gate/: 3D story about four ways AI agent payments go wrong with every rule followed
+- /imagine/: scrolling story about what AI did in 2026, linked from /writing/
 - /cv/ — animated CV slide deck; PDF download at /cv.pdf
 - /writing/ — writing hub (blog + research write-ups; first posts coming soon)
 - /contact/ — all contact channels

@@ -1,0 +1,16 @@
+namespace swarm
+
+test "dots settle at home once the thumb is gone" {
+    let x: Vec<f32> = Vec.filled(8, 0.0)
+    let y: Vec<f32> = Vec.filled(8, 0.0)
+    let vx: Vec<f32> = Vec.filled(8, 0.0)
+    let vy: Vec<f32> = Vec.filled(8, 0.0)
+    let hx: Vec<f32> = Vec.filled(8, 100.0)
+    let hy: Vec<f32> = Vec.filled(8, 50.0)
+    let w = Wind { spring: 0.02, drag: 0.88, swirl: 0.0, gust: 0.0, px: 0.0, py: 0.0, pull: 0.0, reach: 900.0 }
+    for _ in 0..900 { step(mut x, mut y, mut vx, mut vy, hx, hy, w) }
+    for i in 0..8 {
+        assert std.f32.abs(x[i] - 100.0) < 0.1
+        assert std.f32.abs(y[i] - 50.0) < 0.1
+    }
+}
