@@ -38,4 +38,5 @@ cd scripts/imagine/engine
 blood test .
 blood build . --emit cdylib --target wasm32-unknown-unknown -o ../engine.wasm
 ```
+- Sound: nothing holds a pitch between the surface and the last climb (`mk.e0`). Low swells, knocks, whispers and scrapes come and go, closer together and louder with depth (`x` in `tick`). A constant tone makes people scroll faster to escape it.
 - The 722 papers are 722 threads (`papers`): they leave the last ring of the well, fold like cloth and become the trunk of the lungs. Light runs down them in the shader (`hd` at -2).
